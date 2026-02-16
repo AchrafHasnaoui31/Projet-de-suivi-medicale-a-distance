@@ -1,0 +1,128 @@
+
+Titre du projet : Plateforme Intelligente de Suivi Médical à Distance basée sur l’IoT et l’IA
+
+1. Contexte et Problématique
+
+Les maladies chroniques nécessitent un suivi continu, mais les consultations physiques sont limitées et tardives. La solution proposée : un système numérique sécurisé permettant au médecin de créer et gérer les dossiers médicaux, collecter les données IoT, analyser les résultats via IA et notifier le patient et ses proches en cas d’anomalies.
+
+2. Objectifs du Projet
+
+Objectif Principal :
+Assurer un suivi médical à distance, fiable et sécurisé.
+
+Objectifs Secondaires :
+
+* Centraliser les données médicales des patients
+* Faciliter la communication médecin-patient
+* Détecter automatiquement les anomalies via IA
+* Garantir que le patient n’accède à son dossier que via un code fourni par le médecin
+
+3. Description Générale du Système
+
+Le système comporte quatre modules principaux :
+
+3.1 Module Gestion des Utilisateurs
+
+* Création de compte patient et médecin
+* Authentification sécurisée
+* Gestion des rôles et profils
+* Note : le patient ne crée pas son dossier médical ; il peut uniquement demander un accès après sa première consultation.
+
+3.2 Module Suivi Médical et Dossier Électronique
+
+* Le médecin crée le dossier médical après la première consultation.
+* Le dossier contient : tests sanguins, analyses, observations du médecin, historique médical, données IoT.
+* Un code d’accès unique est généré pour le patient.
+* Le patient ne peut consulter son dossier qu’avec ce code, après validation du médecin.
+
+3.3 Module IoT et Collecte de Données
+
+* Capteurs connectés pour mesurer fréquence cardiaque, tension, température, saturation en oxygène, activité physique.
+* Données automatiquement stockées dans le dossier médical.
+* Données alimentent la partie IA pour analyse et détection d’anomalies.
+
+3.4 Module Intelligence Artificielle
+
+* Analyse les données du patient et des capteurs.
+* Détecte anomalies et prédictions de risques.
+* Génère des alertes pour patient, médecin et contact d’urgence.
+
+3.5 Module Communication et Notifications
+
+* Messagerie sécurisée entre patient et médecin.
+* Notifications en temps réel pour alertes.
+* Contact d’urgence préenregistré en cas de détection d’anomalie.
+
+4. Fonctionnement du Système
+
+4.1 Création du compte
+
+* Médecin et patient créent chacun leur compte.
+* Le patient n’a pas encore de dossier médical.
+
+4.2 Première Consultation et Création du Dossier
+
+1. Le patient rencontre le médecin pour la première consultation.
+2. Le médecin crée le dossier médical électronique.
+3. Le système génère un numéro de dossier unique et un code d’accès.
+4. Le médecin communique ce code au patient.
+
+4.3 Suivi Médical
+
+* Médecin : ajoute résultats, suit évolution, notifie en cas de résultats critiques.
+* Patient : accède au dossier uniquement avec code, suit état et reçoit notifications.
+
+4.4 Collecte et Analyse des Données IoT
+
+* Capteurs mesurent paramètres en temps réel.
+* Données envoyées et stockées dans le dossier.
+* IA analyse et détecte anomalies ou risques.
+
+4.5 Gestion des Alertes et Notifications
+
+* En cas d’anomalie, alertes envoyées au patient, médecin et contact proche.
+* Historique des alertes enregistré.
+
+4.6 Messagerie et Communication
+
+* Patient et médecin peuvent envoyer et recevoir messages sécurisés.
+* Permet de poser questions et recevoir conseils médicaux.
+
+5. Sécurité et Confidentialité
+
+* Accès patient uniquement via code fourni par médecin.
+* Mot de passe hashé, JWT pour authentification.
+* Gestion des rôles : patient, médecin, admin.
+* Chiffrement des données sensibles.
+* Logs d’accès et audit pour traçabilité.
+
+6. Architecture Technique
+   Application Mobile/Web → API REST → MongoDB → Moteur IA
+
+7. Cas d’Utilisation
+
+| Utilisateur     | Action                                                                |
+| --------------- | --------------------------------------------------------------------- |
+| Patient         | Consulter dossier via code, suivre état, recevoir alertes, messagerie |
+| Médecin         | Créer dossier, ajouter analyses, suivre patient, valider accès        |
+| IA              | Analyser données, détecter anomalies, générer prédictions             |
+| Contact urgence | Recevoir alertes en cas de danger                                     |
+
+8. Avantages du Projet
+
+* Sécurité maximale des données
+* Suivi médical en temps réel
+* Prévention efficace des risques
+* Communication fluide médecin-patient
+* Gestion centralisée des dossiers médicaux
+
+9. Perspectives d’Évolution
+
+* Téléconsultation vidéo
+* Blockchain médicale
+* Réalité augmentée
+* IA avancée
+* Intégration hôpitaux
+
+10. Conclusion
+    Le projet propose une solution innovante combinant IoT, IA et systèmes d’information pour moderniser le suivi médical. Il permet une meilleure prévention, une prise en charge rapide et une amélioration globale des services de santé.
