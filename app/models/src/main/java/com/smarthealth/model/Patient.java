@@ -14,9 +14,7 @@ public class Patient {
     @DBRef
     private User user;
 
-    @DBRef
-    private MedicalFolder folder;
-
+    
     private LocalDate birthDate;
     private String emergencyContact;
 
