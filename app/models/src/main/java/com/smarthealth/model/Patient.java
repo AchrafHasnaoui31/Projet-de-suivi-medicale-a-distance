@@ -15,7 +15,7 @@ public class Patient {
     private User user;
 
     @DBRef
-    private Doctor doctor;
+    private MedicalFolder folder;
 
     private LocalDate birthDate;
     private String emergencyContact;
@@ -23,10 +23,10 @@ public class Patient {
     // Constructors
     public Patient() {}
 
-    public Patient(User user, Doctor doctor,
+    public Patient(User user, MedicalFolder folder,
                    LocalDate birthDate, String emergencyContact) {
         this.user             = user;
-        this.doctor           = doctor;
+        this.folder           = folder;
         this.birthDate        = birthDate;
         this.emergencyContact = emergencyContact;
     }
@@ -39,7 +39,7 @@ public class Patient {
     public void setUser(User user)                      { this.user = user; }
 
     public Doctor getDoctor()                           { return doctor; }
-    public void setDoctor(Doctor doctor)                { this.doctor = doctor; }
+    public void setDoctor(MedicalFolder folder)                { this.doctor = doctor; }
 
     public LocalDate getBirthDate()                     { return birthDate; }
     public void setBirthDate(LocalDate birthDate)       { this.birthDate = birthDate; }
