@@ -1,0 +1,85 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam usecase {
+  BackgroundColor LightYellow
+  BorderColor DarkSlateGray
+  ArrowColor DarkSlateGray
+}
+
+left to right direction
+
+actor "Patient" as Pat
+actor "Médecin" as Med
+actor "Contact d'urgence" as Contact
+actor "Système IoT / Capteurs" as IoT
+actor "Moteur IA" as IA
+
+rectangle "Plateforme de Suivi Médical à Distance" {
+
+  (Créer compte) as UC1
+  (S'authentifier) as UC2
+
+  (Créer dossier médical) as UC3
+  (Générer code d'accès patient) as UC4
+  (Ajouter résultats / observations) as UC5
+  (Consulter dossier patient) as UC6
+  (Valider / gérer accès patient) as UC7
+
+  (Recevoir données capteurs en temps réel) as UC8
+  (Stocker données IoT dans dossier) as UC9
+
+  (Analyser données et détecter anomalies) as UC10
+  (Prédire risques / générer alertes) as UC11
+
+  (Envoyer notification alerte) as UC12
+  (Recevoir alerte critique) as UC13
+
+  (Envoyer message sécurisé) as UC14
+  (Recevoir message / répondre) as UC15
+}
+
+Pat --> UC2
+Pat --> UC6 : <<via code>>
+Pat --> UC13
+Pat --> UC14
+
+Med --> UC1
+Med --> UC2
+Med --> UC3
+Med --> UC4
+Med --> UC5
+Med --> UC7
+Med --> UC15
+
+IoT --> UC8
+UC8 .> UC9 : <<extend>>
+
+UC9 .> UC10 : <<include>>
+
+IA --> UC10
+UC10 .> UC11 : <<include>>
+
+UC11 --> UC12 : <<trigger>>
+
+UC12 --> Pat : <<notify>>
+UC12 --> Med : <<notify>>
+UC12 --> Contact : <<notify>>
+
+Pat --> UC14
+Med --> UC14
+UC14 <.. UC15 : <<bidirectional>>
+
+note bottom of UC6
+  Accès uniquement avec code unique fourni par le médecin
+end note
+
+note right of UC3
+  Après première consultation physique
+end note
+
+note bottom of UC13
+  Alerte en cas d’anomalie grave détectée par IA
+end note
+
+@enduml
