@@ -3,24 +3,43 @@ package com.smarthealth.model;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.DBRef;
 
-// ─── Doctor Alert ─────────────────────────────────────────────────────────────
-// Sent to the doctor when an anomaly is detected
 @Document(collection = "doctor_alerts")
 public class DoctorAlert extends Alert {
 
     @DBRef
-    private Doctor doctor;
+    private Doctor sentByDoctor;
 
-    // Constructors
+    // null if doctor triggered manually
+    @DBRef
+    private AiAlert sourceAiAlert;
+
+    // "SENT", "READ"
+    private String deliveryStatus;
+
     public DoctorAlert() {}
 
-    public DoctorAlert(Patient patient, SensorReading reading,
-                       String severity, String message, Doctor doctor) {
-        super(patient, reading, severity, message);
-        this.doctor = doctor;
+    // Case 1: doctor triggers manually
+    public DoctorAlert(Patient patient, String severity,
+                       String message, Doctor sentByDoctor) {
+        super(patient, severity, message, "DOCTOR");
+        this.sentByDoctor   = sentByDoctor;
+        this.sourceAiAlert  = null;
+        this.deliveryStatus = "SENT";
     }
 
-    // Getters and Setters
-    public Doctor getDoctor()                   { return doctor; }
-    public void setDoctor(Doctor doctor)        { this.doctor = doctor; }
+    // Case 2: created after AI alert approved
+    public DoctorAlert(AiAlert aiAlert, Doctor sentByDoctor) {
+        super(aiAlert.getPatient(), aiAlert.getSeverity(),
+              aiAlert.getMessage(), "AI");
+        this.sentByDoctor   = sentByDoctor;
+        this.sourceAiAlert  = aiAlert;
+        this.deliveryStatus = "SENT";
+    }
+
+    public Doctor getSentByDoctor()                      { return sentByDoctor; }
+    public void setSentByDoctor(Doctor sentByDoctor)     { this.sentByDoctor = sentByDoctor; }
+    public AiAlert getSourceAiAlert()                    { return sourceAiAlert; }
+    public void setSourceAiAlert(AiAlert sourceAiAlert)  { this.sourceAiAlert = sourceAiAlert; }
+    public String getDeliveryStatus()                    { return deliveryStatus; }
+    public void setDeliveryStatus(String deliveryStatus) { this.deliveryStatus = deliveryStatus; }
 }

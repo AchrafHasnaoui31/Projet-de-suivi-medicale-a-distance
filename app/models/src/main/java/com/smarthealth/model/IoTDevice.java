@@ -13,15 +13,13 @@ public class IoTDevice {
     @DBRef
     private Patient patient;
 
-    private String type;    // e.g. "heart_rate", "SpO2", "temperature"
     private String status;  // "active" or "inactive"
 
     // Constructors
     public IoTDevice() {}
 
-    public IoTDevice(Patient patient, String type, String status) {
+    public IoTDevice(Patient patient,  String status) {
         this.patient = patient;
-        this.type    = type;
         this.status  = status;
     }
 
@@ -32,8 +30,6 @@ public class IoTDevice {
     public Patient getPatient()                     { return patient; }
     public void setPatient(Patient patient)         { this.patient = patient; }
 
-    public String getType()                         { return type; }
-    public void setType(String type)                { this.type = type; }
 
     public String getStatus()                       { return status; }
     public void setStatus(String status)            { this.status = status; }
