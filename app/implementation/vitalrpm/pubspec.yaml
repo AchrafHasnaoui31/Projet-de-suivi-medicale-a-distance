@@ -1,0 +1,62 @@
+name: smarthealth
+description: Remote Patient Monitoring Mobile Application
+publish_to: 'none'
+version: 0.0.1+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  cloud_firestore: ^6.2.0
+  firebase_core: ^4.6.0
+  firebase_auth: ^6.3.0
+  firebase_storage: ^13.2.0
+  firebase_performance: ^0.11.2
+  flutter_svg: ^2.2.4
+  flutter_local_notifications: ^21.0.0
+  google_fonts: ^8.0.2
+  provider: ^6.1.5
+  shared_preferences: ^2.5.4
+  animated_bottom_navigation_bar: ^1.4.0
+  animated_custom_dropdown: ^3.1.1
+  uuid: ^4.5.3
+  another_flushbar: ^1.12.32
+  http: ^1.6.0
+  image_picker: ^1.1.2
+  path_provider: ^2.1.5
+  intl: ^0.20.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  image_path: "assets/images/icon.png"
+  min_sdk_android: 21
+  adaptive_icon_background: "#0EA5E9"
+  adaptive_icon_foreground: "assets/images/icon.png"
+  web:
+    generate: true
+    image_path: "assets/images/icon.png"
+    background_color: "#0EA5E9"
+    theme_color: "#0EA5E9"
+  windows:
+    generate: true
+    image_path: "assets/images/icon.png"
+    icon_size: 48
+    background_color: "#0EA5E9"
+
+flutter:
+  uses-material-design: true
+  assets:
+    - lang/
+    - assets/
+    - assets/images/

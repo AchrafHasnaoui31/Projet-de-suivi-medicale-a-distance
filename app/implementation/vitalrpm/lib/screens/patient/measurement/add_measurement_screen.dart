@@ -1,0 +1,562 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import 'package:smarthealth/app_localizations.dart';
+import 'package:smarthealth/const/color_const.dart';
+import 'package:smarthealth/const/app_styles.dart';
+import 'package:animated_custom_dropdown/custom_dropdown.dart';
+import 'package:smarthealth/const/measurement_types.dart';
+import 'package:smarthealth/providers/user_provider.dart';
+import 'package:smarthealth/widgets/label_date_field_widget.dart';
+import 'package:smarthealth/widgets/label_text_field_widget.dart';
+import 'package:smarthealth/widgets/label_time_field_widget.dart';
+import 'package:smarthealth/widgets/loading_overlay.dart';
+import 'package:smarthealth/utils/app_navigation.dart';
+
+class AddMeasurementScreen extends StatefulWidget {
+  const AddMeasurementScreen({super.key, this.type, this.patientId});
+
+  final String? type;
+  final String? patientId;
+
+  @override
+  State<AddMeasurementScreen> createState() => _AddMeasurementScreenState();
+}
+
+class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
+  late UserProvider userProvider;
+  late bool isUserDoctor;
+  
+  @override
+  void initState() {
+    userProvider = context.read<UserProvider>();
+    isUserDoctor = userProvider.loginUser.userType.toLowerCase() == "doctor";
+    if (widget.type != null) {
+      selectedMeasurementType = widget.type;
+    }
+    super.initState();
+  }
+
+  String? selectedMeasurementType;
+
+  final sysController = TextEditingController();
+  final diaController = TextEditingController();
+  final readingController = TextEditingController();
+  final notesController = TextEditingController();
+  final dateController = TextEditingController();
+  final timeController = TextEditingController();
+
+  String selectedTime = "${TimeOfDay.now().hour < 10 ? "0" : ""}${TimeOfDay.now().hour}:${TimeOfDay.now().minute < 10 ? "0" : ""}${TimeOfDay.now().minute}";
+  String selectedDate = DateTime.now().toString();
+
+  String? selectedMealType;
+
+  void resetVariables() {
+    // Don't reset the selected measurement type, only the input fields
+    selectedMealType = null;
+    sysController.clear();
+    diaController.clear();
+    readingController.clear();
+    notesController.clear();
+    dateController.clear();
+    timeController.clear();
+  }
+
+  final _formKey = GlobalKey<FormState>();
+
+  void _submitForm() {
+    if (_formKey.currentState!.validate()) {
+      addMeasurement();
+    }
+  }
+
+  late AppLocalizations local;
+
+  @override
+  Widget build(BuildContext context) {
+    final local = AppLocalizations.of(context)!;
+    var screenWidth = MediaQuery.of(context).size.width;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) return;
+        AppNavigation.popOrHome(context);
+      },
+      child: Scaffold(
+      backgroundColor: AppColors.scaffoldBackground,
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                // Modern Header
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: AppColors.primaryGradient,
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppColors.textWhite.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: GestureDetector(
+                                onTap: () => AppNavigation.popOrHome(context),
+                                child: Icon(
+                                  Icons.arrow_back,
+                                  color: AppColors.textWhite,
+                                  size: 24,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+                        Text(
+                          local.t('add_measurement')!,
+                          style: AppStyles.heading2.copyWith(
+                            color: AppColors.textWhite,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          local.t('keep_track_of_measurements')!,
+                          style: AppStyles.bodyMedium.copyWith(
+                            color: AppColors.textWhite.withOpacity(0.9),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                
+                // Form Content
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(24),
+                      topRight: Radius.circular(24),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Measurement Type Section
+                        _buildSectionHeader(
+                          title: local.t('measurement_type')!,
+                          icon: Icons.category,
+                        ),
+                        const SizedBox(height: 16),
+                        
+                        Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: DropdownButtonFormField<String>(
+                            value: selectedMeasurementType,
+                            hint: Text(
+                              local.t('select_measurement_type')!,
+                              style: AppStyles.bodyMedium.copyWith(
+                                color: AppColors.textTertiary,
+                              ),
+                            ),
+                            decoration: InputDecoration(
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                            ),
+                            style: AppStyles.bodyMedium.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            dropdownColor: AppColors.surface,
+                            borderRadius: BorderRadius.circular(12),
+                            isExpanded: true,
+                            items: MeasurementTypes.measurementTypes.map((String value) {
+                              return DropdownMenuItem<String>(
+                                value: value,
+                                child: Text(
+                                  value,
+                                  style: AppStyles.bodyMedium.copyWith(
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              print('Dropdown onChanged called with: $newValue');
+                              setState(() {
+                                selectedMeasurementType = newValue;
+                                print('Updated selectedMeasurementType to: $selectedMeasurementType');
+                                // Don't reset variables immediately, let the form show first
+                              });
+                            },
+                          ),
+                        ),
+                        
+                        if (selectedMeasurementType != null && selectedMeasurementType!.isNotEmpty) ...[
+                          const SizedBox(height: 32),
+                          
+                          // Dynamic Form Fields
+                          _buildMeasurementForm(),
+                          
+                          const SizedBox(height: 32),
+                          
+                          // Date & Time Section
+                          _buildSectionHeader(
+                            title: "Date & Time",
+                            icon: Icons.schedule,
+                          ),
+                          const SizedBox(height: 16),
+                          
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: AppColors.background,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: TextFormField(
+                            controller: dateController,
+                            readOnly: true,
+                            decoration: InputDecoration(
+                              hintText: 'Select date',
+                              prefixIcon: Icon(
+                                Icons.calendar_today,
+                                color: AppColors.textTertiary,
+                              ),
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.all(16),
+                              hintStyle: AppStyles.bodyMedium.copyWith(
+                                color: AppColors.textTertiary,
+                              ),
+                            ),
+                            style: AppStyles.bodyMedium.copyWith(
+                              color: AppColors.textPrimary,
+                            ),
+                            onTap: () async {
+                              DateTime? pickedDate = await showDatePicker(
+                                context: context,
+                                initialDate: DateTime.now(),
+                                firstDate: DateTime(2000),
+                                lastDate: DateTime.now(),
+                              );
+                              if (pickedDate != null) {
+                                setState(() {
+                                  selectedDate = pickedDate.toString().split(' ')[0];
+                                  dateController.text = selectedDate;
+                                });
+                              }
+                            },
+                          ),
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: AppColors.background,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: TextFormField(
+                            controller: timeController,
+                            readOnly: true,
+                            decoration: InputDecoration(
+                              hintText: 'Select time',
+                              prefixIcon: Icon(
+                                Icons.access_time,
+                                color: AppColors.textTertiary,
+                              ),
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.all(16),
+                              hintStyle: AppStyles.bodyMedium.copyWith(
+                                color: AppColors.textTertiary,
+                              ),
+                            ),
+                            style: AppStyles.bodyMedium.copyWith(
+                              color: AppColors.textPrimary,
+                            ),
+                            onTap: () async {
+                              TimeOfDay? pickedTime = await showTimePicker(
+                                context: context,
+                                initialTime: TimeOfDay.now(),
+                              );
+                              if (pickedTime != null) {
+                                setState(() {
+                                  selectedTime = "${pickedTime.hour.toString().padLeft(2, '0')}:${pickedTime.minute.toString().padLeft(2, '0')}";
+                                  timeController.text = selectedTime;
+                                });
+                              }
+                            },
+                          ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          
+                          const SizedBox(height: 32),
+                          
+                          // Notes Section
+                          _buildSectionHeader(
+                            title: "Additional Notes",
+                            icon: Icons.note_add,
+                          ),
+                          const SizedBox(height: 16),
+                          
+                          Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: TextFormField(
+                              controller: notesController,
+                              maxLines: 4,
+                              decoration: InputDecoration(
+                                hintText: 'Add any additional notes...',
+                                border: InputBorder.none,
+                                contentPadding: const EdgeInsets.all(16),
+                                hintStyle: AppStyles.bodyMedium.copyWith(
+                                  color: AppColors.textTertiary,
+                                ),
+                              ),
+                              style: AppStyles.bodyMedium.copyWith(
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          
+                          const SizedBox(height: 32),
+                          
+                          // Submit Button
+                          Container(
+                            width: double.infinity,
+                            height: 56,
+                            decoration: AppStyles.gradientDecoration(),
+                            child: ElevatedButton(
+                              onPressed: _submitForm,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.transparent,
+                                shadowColor: Colors.transparent,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: Text(
+                                'Save Measurement',
+                                style: AppStyles.bodyLarge.copyWith(
+                                  color: AppColors.textWhite,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+    );
+  }
+
+  Widget _buildSectionHeader({required String title, required IconData icon}) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            icon,
+            color: AppColors.primary,
+            size: 20,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          title,
+          style: AppStyles.heading4.copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMeasurementForm() {
+    String type = selectedMeasurementType ?? "";
+    
+    switch (type) {
+      case "Blood Pressure":
+        return Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: LabelTextFieldWidget(
+                      controller: sysController,
+                      label: "Systolic",
+                      hintText: "Value (mmHg)",
+                      textInputType: TextInputType.number,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: LabelTextFieldWidget(
+                      controller: diaController,
+                      label: "Diastolic",
+                      hintText: "Value (mmHg)",
+                      textInputType: TextInputType.number,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      default:
+        return Container(
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: LabelTextFieldWidget(
+            controller: readingController,
+            label: "Measurement Reading",
+            hintText: "Enter measurement value",
+            textInputType: TextInputType.number,
+          ),
+        );
+    }
+  }
+
+  Future<void> addMeasurement() async {
+    final LoadingOverlay overlay = LoadingOverlay.of(context);
+    overlay.show();
+    
+    try {
+      final db = FirebaseFirestore.instance;
+      final measurementsRef = db.collection('measurements');
+      
+      final String type = selectedMeasurementType!;
+      final String readingText = readingController.text.trim();
+      final String systolicText = sysController.text.trim();
+      final String diastolicText = diaController.text.trim();
+
+      // NOTE:
+      // Other screens (measurement_history_screen / assessment_history_screen)
+      // expect `reading` to be:
+      // - a String for all non-BP measurements (used with `double.parse(...)`)
+      // - a Map with `systolic`/`diastolic` for Blood Pressure
+      dynamic readingData;
+      
+      if (type == "Blood Pressure") {
+        readingData = {
+          'systolic': systolicText,
+          'diastolic': diastolicText,
+        };
+      } else {
+        readingData = readingText;
+      }
+
+      final docRef = measurementsRef.doc();
+      await docRef.set({
+        'docId': docRef.id,
+        'patientId':
+            isUserDoctor ? widget.patientId : userProvider.loginUser.documentId,
+        'type': type,
+        'reading': readingData,
+        'unit': _getUnitForType(type),
+        'date': selectedDate.split(' ')[0],
+        'time': selectedTime,
+        'notes': notesController.text.trim(),
+        'timestamp': Timestamp.now(),
+      });
+      
+      overlay.hide();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Measurement added successfully!'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+        AppNavigation.popOrHome(context);
+      }
+    } catch (e) {
+      overlay.hide();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error adding measurement: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
+  String _getUnitForType(String type) {
+    switch (type) {
+      case "Body Temperature":
+        return "°F";
+      case "Heart Rate":
+        return "bpm";
+      case "Respiratory Rate":
+        return "bpm";
+      case "Blood Oxygen Saturation":
+        return "%";
+      case "Blood Pressure":
+        return "mmHg";
+      default:
+        return "";
+    }
+  }
+}
+
