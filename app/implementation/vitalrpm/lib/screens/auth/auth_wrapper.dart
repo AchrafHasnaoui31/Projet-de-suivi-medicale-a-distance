@@ -9,6 +9,7 @@ import 'package:smarthealth/screens/auth/login_screen.dart';
 import 'package:smarthealth/screens/doctor/doctor_home.dart';
 import 'package:smarthealth/screens/patient/patient_home.dart';
 import 'package:smarthealth/services/chat_notification_service.dart';
+import 'package:smarthealth/services/doctor_link_alert_service.dart';
 
 class AuthenticationWrapper extends StatefulWidget {
   const AuthenticationWrapper({Key? key}) : super(key: key);
@@ -43,6 +44,12 @@ class _AuthenticationWrapperState extends State<AuthenticationWrapper> {
             await userProvider.loadUser(firebaseUser!.uid);
             ChatNotificationService.instance.startListening(firebaseUser!.uid);
             final type = userProvider.loginUser.userType.toLowerCase().trim();
+            if (type == 'doctor') {
+              DoctorLinkAlertService.instance
+                  .startListening(firebaseUser!.uid);
+            } else {
+              DoctorLinkAlertService.instance.stopListening();
+            }
             print('AuthWrapper: User type after loading: "$type"');
             print('AuthWrapper: Going to home with type: $type');
             return goToHome(type);
@@ -51,11 +58,13 @@ class _AuthenticationWrapperState extends State<AuthenticationWrapper> {
             // issue happens, fallback to login instead of crashing.
             print('AuthWrapper: Error loading user, going to login');
             ChatNotificationService.instance.stopListening();
+            DoctorLinkAlertService.instance.stopListening();
             return goToLogin();
           }
         } else {
           print('AuthWrapper: No firebase user, going to login');
           ChatNotificationService.instance.stopListening();
+          DoctorLinkAlertService.instance.stopListening();
           return goToLogin();
         }
       });

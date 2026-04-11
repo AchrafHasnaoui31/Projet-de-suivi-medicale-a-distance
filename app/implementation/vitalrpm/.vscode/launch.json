@@ -5,21 +5,30 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "vitalrpm",
-            "request": "launch",
-            "type": "dart"
-        },
-        {
-            "name": "vitalrpm (profile mode)",
+            "name": "smarthealth",
             "request": "launch",
             "type": "dart",
-            "flutterMode": "profile"
+            "toolArgs": [
+                "--dart-define=PROFILE_PHOTO_VIA_BACKEND=true"
+            ]
         },
         {
-            "name": "vitalrpm (release mode)",
+            "name": "smarthealth (profile mode)",
             "request": "launch",
             "type": "dart",
-            "flutterMode": "release"
+            "flutterMode": "profile",
+            "toolArgs": [
+                "--dart-define=PROFILE_PHOTO_VIA_BACKEND=true"
+            ]
+        },
+        {
+            "name": "smarthealth (release mode)",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "release",
+            "toolArgs": [
+                "--dart-define=PROFILE_PHOTO_VIA_BACKEND=true"
+            ]
         }
     ]
 }

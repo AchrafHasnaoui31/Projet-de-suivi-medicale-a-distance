@@ -1,6 +1,6 @@
-# Vital - Remote Patient Monitoring
+# SmartHealth — Remote Patient Monitoring
 
-This is the implementation of the vitalrpm system using Flutter as the system framework.
+Flutter mobile app for the SmartHealth remote patient monitoring system.
 
 ## Getting Started
 

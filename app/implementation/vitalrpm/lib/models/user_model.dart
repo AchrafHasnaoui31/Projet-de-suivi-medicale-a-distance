@@ -15,6 +15,11 @@ class UserModel {
   Timestamp? registrationDate;
   String? doctor;
   String? doctorId;
+  String profilePhotoUrl;
+  String emergencyContactName;
+  String emergencyContactPhone;
+  String doctorSerialNumber;
+  String doctorSpecialty;
 
   UserModel({
     this.documentId = "",
@@ -26,5 +31,10 @@ class UserModel {
     this.mobileNo = "",
     this.genderId = 0,
     this.country = "",
+    this.profilePhotoUrl = '',
+    this.emergencyContactName = '',
+    this.emergencyContactPhone = '',
+    this.doctorSerialNumber = '',
+    this.doctorSpecialty = '',
   });
 }

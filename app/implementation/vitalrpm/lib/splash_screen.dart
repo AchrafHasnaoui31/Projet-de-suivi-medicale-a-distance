@@ -109,12 +109,15 @@ class SplashScreenState extends State<SplashScreen>
     Locale temp;
     if (prefs.containsKey(StorageKeys.languageCode)) {
       final String? languageCode = prefs.getString(StorageKeys.languageCode);
-      if (languageCode == "ar") {
-        temp = const Locale("ar", "SA");
-      } else if (languageCode == "fr") {
-        temp = const Locale("fr", "FR");
+      if (languageCode == 'ar') {
+        temp = const Locale('ar', 'SA');
+      } else if (languageCode == 'fr') {
+        temp = const Locale('fr', 'FR');
+      } else if (languageCode == 'en') {
+        temp = const Locale('en', 'US');
       } else {
-        temp = const Locale("en", "US");
+        await prefs.setString(StorageKeys.languageCode, 'en');
+        temp = const Locale('en', 'US');
       }
     } else {
       temp = const Locale("en", "US");
@@ -129,13 +132,10 @@ class SplashScreenState extends State<SplashScreen>
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              AppColors.primary,
-              AppColors.primaryDark,
-              AppColors.primaryDark,
-            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: AppColors.splashGradient,
+            stops: const [0.0, 0.45, 1.0],
           ),
         ),
         child: SafeArea(
@@ -158,9 +158,9 @@ class SplashScreenState extends State<SplashScreen>
                             borderRadius: BorderRadius.circular(25),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withOpacity(0.2),
-                                blurRadius: 20,
-                                offset: const Offset(0, 10),
+                                color: Colors.black.withValues(alpha: 0.22),
+                                blurRadius: 24,
+                                offset: const Offset(0, 12),
                               ),
                             ],
                           ),
@@ -202,8 +202,9 @@ class SplashScreenState extends State<SplashScreen>
                         Text(
                           'Remote Patient Monitoring',
                           style: AppStyles.bodyLarge.copyWith(
-                            color: AppColors.textWhite.withOpacity(0.9),
+                            color: AppColors.textWhite.withValues(alpha: 0.9),
                             fontSize: 14,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                         
@@ -220,7 +221,7 @@ class SplashScreenState extends State<SplashScreen>
                                   borderRadius: BorderRadius.circular(2),
                                   gradient: LinearGradient(
                                     colors: [
-                                      AppColors.textWhite.withOpacity(0.3),
+                                      AppColors.textWhite.withValues(alpha: 0.35),
                                       AppColors.textWhite,
                                     ],
                                   ),
@@ -237,7 +238,8 @@ class SplashScreenState extends State<SplashScreen>
                               Text(
                                 'Initializing...',
                                 style: AppStyles.bodyMedium.copyWith(
-                                  color: AppColors.textWhite.withOpacity(0.8),
+                                  color:
+                                      AppColors.textWhite.withValues(alpha: 0.82),
                                 ),
                               ),
                             ],
@@ -250,7 +252,7 @@ class SplashScreenState extends State<SplashScreen>
                         Text(
                           'Version 1.0.0',
                           style: AppStyles.bodySmall.copyWith(
-                            color: AppColors.textWhite.withOpacity(0.6),
+                            color: AppColors.textWhite.withValues(alpha: 0.62),
                           ),
                         ),
                       ],

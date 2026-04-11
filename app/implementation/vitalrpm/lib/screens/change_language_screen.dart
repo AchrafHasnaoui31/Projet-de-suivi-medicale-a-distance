@@ -33,36 +33,23 @@ class ChangeLanguageScreenState extends State<ChangeLanguageScreen> {
 
   Future<void> changeLanguage(Entity languageItem) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    Locale temp;
-    if (languageItem.code == "si") {
-      temp = const Locale("si", "LK");
-      prefs.setString(StorageKeys.languageCode, "si");
-    } else if (languageItem.code == "ta") {
-      temp = const Locale("ta", "LK");
-      prefs.setString(StorageKeys.languageCode, "ta");
-    } else if (languageItem.code == "si") {
-      temp = const Locale("ms", "MY");
-      prefs.setString(StorageKeys.languageCode, "ms");
-    } else if (languageItem.code == "ar") {
-      temp = const Locale("ar", "KW");
-      prefs.setString(StorageKeys.languageCode, "ar");
-    } else if (languageItem.code == "ko") {
-      temp = const Locale("ko", "KO");
-      prefs.setString(StorageKeys.languageCode, "ko");
-    } else if (languageItem.code == "fr") {
-      temp = const Locale("fr", "FR");
-      prefs.setString(StorageKeys.languageCode, "fr");
-    } else if (languageItem.code == "hi") {
-      temp = const Locale("hi", "IN");
-      prefs.setString(StorageKeys.languageCode, "hi");
-    } else if (languageItem.code == "id") {
-      temp = const Locale("id", "ID");
-      prefs.setString(StorageKeys.languageCode, "id");
-    } else {
-      temp = const Locale("en", "US");
-      prefs.setString(StorageKeys.languageCode, "en");
+    final Locale temp;
+    switch (languageItem.code) {
+      case 'ar':
+        temp = const Locale('ar', 'SA');
+        await prefs.setString(StorageKeys.languageCode, 'ar');
+        break;
+      case 'fr':
+        temp = const Locale('fr', 'FR');
+        await prefs.setString(StorageKeys.languageCode, 'fr');
+        break;
+      case 'en':
+      default:
+        temp = const Locale('en', 'US');
+        await prefs.setString(StorageKeys.languageCode, 'en');
+        break;
     }
-    context.read<CommonProvider>().setLanguage(_selectedLanguage!);
+    context.read<CommonProvider>().setLanguage(languageItem);
     MyApp.setLocale(context, temp);
   }
 

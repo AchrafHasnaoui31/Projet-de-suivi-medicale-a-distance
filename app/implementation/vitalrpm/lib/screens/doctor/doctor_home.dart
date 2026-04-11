@@ -2,14 +2,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:smarthealth/app_localizations.dart';
+import 'package:smarthealth/const/app_styles.dart';
 import 'package:smarthealth/const/color_const.dart';
 import 'package:smarthealth/providers/user_provider.dart';
+import 'package:smarthealth/screens/appointments/appointments_screen.dart';
+import 'package:smarthealth/screens/doctor/doctor_link_code_screen.dart';
 import 'package:smarthealth/screens/doctor/view_patient_details.dart';
-import 'package:smarthealth/widgets/profile_avatar.dart';
 import 'package:smarthealth/widgets/bottom_navbar_widget.dart';
+import 'package:smarthealth/widgets/profile_avatar.dart';
 
 class DoctorHomeDashboard extends StatefulWidget {
   const DoctorHomeDashboard({super.key});
@@ -20,6 +22,10 @@ class DoctorHomeDashboard extends StatefulWidget {
 
 class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
   late UserProvider userProvider;
+  late AppLocalizations local;
+  final TextEditingController _patientSearchController =
+      TextEditingController();
+  String _patientSearchQuery = '';
 
   @override
   void initState() {
@@ -27,202 +33,489 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
     super.initState();
   }
 
-  late AppLocalizations local;
+  @override
+  void dispose() {
+    _patientSearchController.dispose();
+    super.dispose();
+  }
+
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _filterPatients(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    final q = _patientSearchQuery.trim().toLowerCase();
+    if (q.isEmpty) return docs;
+    return docs.where((patient) {
+      final data = patient.data();
+      final name =
+          '${data['firstName'] ?? ''} ${data['lastName'] ?? ''}'.toLowerCase();
+      final email =
+          (data['emailAddress'] ?? data['email'] ?? '').toString().toLowerCase();
+      return name.contains(q) || email.contains(q);
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
     local = AppLocalizations.of(context)!;
-    return WillPopScope(
-      onWillPop: () async {
+    final doctorName =
+        'Dr. ${userProvider.loginUser.firstName} ${userProvider.loginUser.lastName}';
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) async {
+        if (didPop) return;
+        final loc = AppLocalizations.of(context)!;
         final shouldExit = await showDialog<bool>(
               context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Quitter l’application ?'),
-                content: const Text(
-                    'Voulez-vous fermer SmartHealth ? Votre session restera connectée.'),
+              builder: (ctx) => AlertDialog(
+                title: Text(loc.t('exit_app_title') ?? ''),
+                content: Text(loc.t('exit_app_message') ?? ''),
                 actions: [
                   TextButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: const Text('Annuler'),
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    child: Text(loc.t('cancel')!),
                   ),
                   TextButton(
-                    onPressed: () => Navigator.of(context).pop(true),
-                    child: const Text('Quitter'),
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    child: Text(loc.t('exit_app_confirm') ?? ''),
                   ),
                 ],
               ),
             ) ??
             false;
-        if (shouldExit) {
+        if (shouldExit && context.mounted) {
           await SystemNavigator.pop();
         }
-        return false;
       },
       child: Scaffold(
-      bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 0),
-      body: SafeArea(
-        child: SingleChildScrollView(
+        backgroundColor: AppColors.scaffoldBackground,
+        bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 0),
+        body: SafeArea(
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                height: 100,
                 decoration: BoxDecoration(
-                  color: AppColors.blue,
+                  gradient: LinearGradient(
+                    colors: AppColors.primaryGradient,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(24),
+                    bottomRight: Radius.circular(24),
+                  ),
+                  boxShadow: AppStyles.elevatedShadow,
                 ),
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            local.t('welcome')!,
-                            style: GoogleFonts.inter(
-                              fontSize: 18,
-                              color: AppColors.darkBlue,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 250,
-                            child: Text(
-                              'Dr. ${userProvider.loginUser.firstName} ${userProvider.loginUser.lastName}',
-                              style: GoogleFonts.inter(
-                                fontSize: 20,
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              local.t('welcome')!,
+                              style: AppStyles.bodyMedium.copyWith(
+                                color: AppColors.textWhite
+                                    .withValues(alpha: 0.9),
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
-                          )
-                        ],
+                            const SizedBox(height: 8),
+                            Text(
+                              doctorName,
+                              style: AppStyles.heading2.copyWith(
+                                color: AppColors.textWhite,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              local.t('patient_list')!,
+                              style: AppStyles.bodySmall.copyWith(
+                                color: AppColors.textWhite
+                                    .withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      ProfileAvatar(
-                        size: 50,
-                        editable: false,
+                      Consumer<UserProvider>(
+                        builder: (context, up, _) {
+                          final url = up.loginUser.profilePhotoUrl.trim();
+                          return ProfileAvatar(
+                            size: 56,
+                            editable: false,
+                            imageUrl: url.isEmpty ? null : url,
+                          );
+                        },
                       ),
                     ],
                   ),
                 ),
               ),
               Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-                child: Text(
-                  local.t("patient_list")!,
-                  style: GoogleFonts.inter(
-                    fontSize: 20,
-                    color: AppColors.textBlack,
-                    fontWeight: FontWeight.w500,
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      local.t('doctor_home_quick_actions') ?? 'Quick actions',
+                      style: AppStyles.heading4.copyWith(
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Material(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      elevation: 0,
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: AppColors.border),
+                        ),
+                        leading: Icon(Icons.event_note_rounded,
+                            color: AppColors.primary),
+                        title: Text(
+                          local.t('appointments')!,
+                          style: AppStyles.bodyLarge.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AppointmentsScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Material(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      elevation: 0,
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: AppColors.border),
+                        ),
+                        leading: Icon(Icons.vpn_key_rounded,
+                            color: AppColors.accent),
+                        title: Text(
+                          local.t('doctor_link_code_title')!,
+                          style: AppStyles.bodyLarge.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          local.t('doctor_link_code_tile_subtitle') ?? '',
+                          style: AppStyles.bodySmall.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const DoctorLinkCodeScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: TextField(
+                  controller: _patientSearchController,
+                  onChanged: (v) => setState(() => _patientSearchQuery = v),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: local.t('doctor_search_patients_hint') ?? '',
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      color: AppColors.textSecondary,
+                    ),
+                    suffixIcon: _patientSearchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: Icon(
+                              Icons.clear_rounded,
+                              color: AppColors.textTertiary,
+                            ),
+                            onPressed: () {
+                              _patientSearchController.clear();
+                              setState(() => _patientSearchQuery = '');
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: AppColors.surface,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: AppColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: AppColors.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
+                    ),
                   ),
                 ),
               ),
-              StreamBuilder<QuerySnapshot>(
+              Expanded(
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                   stream: FirebaseFirestore.instance
                       .collection('usermaster')
                       .where('usertype', isEqualTo: 'Patient')
-                      .where('doctor',
-                          isEqualTo: userProvider.loginUser.doctorId)
+                      .where('doctor', isEqualTo: userProvider.loginUser.doctorId)
                       .snapshots(),
                   builder: (context, snapshot) {
-                    if (snapshot.data == null || snapshot.data!.docs.isEmpty) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 15),
-                        child: Text(
-                          local.t("no_patients_available")!,
-                          style: GoogleFonts.inter(
-                            fontSize: 14,
-                            color: AppColors.grey,
-                            fontWeight: FontWeight.w500,
+                    if (snapshot.connectionState == ConnectionState.waiting &&
+                        !snapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            '${snapshot.error}',
+                            style: AppStyles.bodyMedium.copyWith(
+                              color: AppColors.error,
+                            ),
+                            textAlign: TextAlign.center,
                           ),
                         ),
                       );
                     }
-                    return ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: snapshot.data!.docs.length,
-                      itemBuilder: (context, index) {
-                        DocumentSnapshot patient = snapshot.data!.docs[index];
-                        return GestureDetector(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              CupertinoPageRoute(
-                                builder: (context) => ViewPatientDetails(
-                                  patient: patient,
+
+                    final docs = snapshot.data?.docs ?? [];
+                    if (docs.isEmpty) {
+                      return _EmptyPatients(local: local);
+                    }
+
+                    final filtered = _filterPatients(docs);
+                    if (filtered.isEmpty) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.search_off_rounded,
+                                size: 56,
+                                color: AppColors.textTertiary,
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                local.t('doctor_no_search_results') ?? '',
+                                style: AppStyles.bodyLarge.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+
+                    final countLabel =
+                        '${filtered.length} · ${local.t('doctor_patients_count') ?? local.t('patient_list')}';
+
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            countLabel,
+                            style: AppStyles.bodySmall.copyWith(
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        ...filtered.map((patient) {
+                          final data = patient.data();
+                          final name =
+                              '${data['firstName'] ?? ''} ${data['lastName'] ?? ''}'
+                                  .trim();
+                          final email =
+                              (data['emailAddress'] ?? data['email'] ?? '')
+                                  .toString();
+
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    CupertinoPageRoute(
+                                      builder: (context) => ViewPatientDetails(
+                                        patient: patient,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                borderRadius: BorderRadius.circular(16),
+                                child: Ink(
+                                  decoration: AppStyles.cardDecoration(
+                                    borderRadius: AppStyles.radiusLarge,
+                                    boxShadow: AppStyles.cardShadow,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(18),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 48,
+                                          height: 48,
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              colors: [
+                                                AppColors.primary
+                                                    .withValues(alpha: 0.15),
+                                                AppColors.accent
+                                                    .withValues(alpha: 0.12),
+                                              ],
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                          ),
+                                          child: Icon(
+                                            Icons.person_outline_rounded,
+                                            color: AppColors.primary,
+                                            size: 26,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                name.isEmpty
+                                                    ? local.t('patient') ??
+                                                        'Patient'
+                                                    : name,
+                                                style:
+                                                    AppStyles.heading4.copyWith(
+                                                  color: AppColors.textPrimary,
+                                                ),
+                                              ),
+                                              if (email.isNotEmpty) ...[
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  email,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: AppStyles.bodyMedium
+                                                      .copyWith(
+                                                    color: AppColors
+                                                        .textSecondary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: AppColors.textTertiary,
+                                          size: 28,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
-                            );
-                          },
-                          child: Container(
-                            margin: const EdgeInsets.fromLTRB(20, 0, 20, 5),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 20),
-                            decoration: BoxDecoration(
-                                border: Border.all(
-                                  width: 1,
-                                  color:
-                                      const Color(0xFFD4D3D4).withOpacity(0.8),
-                                ),
-                                borderRadius: BorderRadius.circular(10),
-                                color: Colors.white,
-                                boxShadow: const [
-                                  BoxShadow(
-                                      color: Color(0xFFDEE2E5),
-                                      offset: Offset(0, 30),
-                                      blurRadius: 45)
-                                ]),
-                            child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Column(
-                                    mainAxisAlignment: MainAxisAlignment.start,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${patient['firstName']} ${patient['lastName']}',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 18,
-                                          color: AppColors.textBlack,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      SizedBox(height: 5),
-                                      Text(
-                                        patient['emailAddress'],
-                                        style: GoogleFonts.inter(
-                                          fontSize: 14,
-                                          color: AppColors.textGrey,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      )
-                                    ],
-                                  ),
-                                  Icon(
-                                    Icons.chevron_right,
-                                    color: AppColors.darkBlue,
-                                    size: 25,
-                                  ),
-                                ]),
-                          ),
-                        );
-                      },
+                            ),
+                          );
+                        }),
+                      ],
                     );
-                  }),
+                  },
+                ),
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _EmptyPatients extends StatelessWidget {
+  const _EmptyPatients({required this.local});
+
+  final AppLocalizations local;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppColors.calmBlue,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.people_outline_rounded,
+                size: 48,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              local.t('no_patients_available')!,
+              style: AppStyles.heading4.copyWith(color: AppColors.textPrimary),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              local.t('doctor_empty_patients_hint') ?? '',
+              style: AppStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }

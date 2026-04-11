@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../models/message_model.dart';
+import '../../environment.dart';
+import '../../services/ai_chat_service.dart';
 import '../../services/messaging_service.dart';
 import '../../const/color_const.dart';
 import '../../const/app_styles.dart';
@@ -25,6 +27,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   late String currentUserId;
+  bool _isSendingAiReply = false;
 
   @override
   void initState() {
@@ -43,15 +46,37 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _sendMessage() async {
     if (_messageController.text.trim().isEmpty) return;
+    if (_isSendingAiReply) return;
+
+    final messageText = _messageController.text.trim();
 
     try {
       await MessagingService.sendMessage(
         senderId: currentUserId,
         receiverId: widget.receiverId,
-        content: _messageController.text.trim(),
+        content: messageText,
       );
       _messageController.clear();
       _scrollToBottom();
+
+      if (widget.receiverId == Environment.aiReceiverId) {
+        setState(() => _isSendingAiReply = true);
+        try {
+          final aiReply = await AiChatService.generateReply(
+            userMessage: messageText,
+          );
+          await MessagingService.sendMessage(
+            senderId: Environment.aiReceiverId,
+            receiverId: currentUserId,
+            content: aiReply,
+          );
+          _scrollToBottom();
+        } finally {
+          if (mounted) {
+            setState(() => _isSendingAiReply = false);
+          }
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -139,6 +164,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
           // Message Input
           _buildMessageInput(),
+          if (_isSendingAiReply)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('AI is typing...'),
+            ),
         ],
       ),
     ),
@@ -240,7 +270,7 @@ class _ChatScreenState extends State<ChatScreen> {
               borderRadius: BorderRadius.circular(25),
             ),
             child: IconButton(
-              onPressed: _sendMessage,
+              onPressed: _isSendingAiReply ? null : _sendMessage,
               icon: Icon(
                 Icons.send,
                 color: AppColors.textWhite,

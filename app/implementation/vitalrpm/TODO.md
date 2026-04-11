@@ -16,7 +16,7 @@
 - Update onChanged handlers
 
 ### Step 3: [ ] Test Build
-- `cd vitalrpm && flutter clean && flutter pub get && flutter run`
+- `cd <this-project-folder> && flutter clean && flutter pub get && flutter run`
 
 ### Step 4: [ ] Manual Testing
 - Register screen dropdown + submit

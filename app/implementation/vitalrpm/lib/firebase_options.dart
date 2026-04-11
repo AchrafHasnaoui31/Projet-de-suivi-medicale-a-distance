@@ -43,7 +43,9 @@ class DefaultFirebaseOptions {
     messagingSenderId: '266667042579',
     projectId: 'smart-surveillance-a1d8e',
     authDomain: 'smart-surveillance-a1d8e.firebaseapp.com',
-    storageBucket: 'smart-surveillance-a1d8e.firebasestorage.app',
+    // Use the default GCS bucket id (…appspot.com). The *.firebasestorage.app
+    // hostname from some Console downloads can make Storage uploads return 404.
+    storageBucket: 'smart-surveillance-a1d8e.appspot.com',
   );
 
   /// Matches [android/app/google-services.json] (SmartHealth / com.info2.smartSurveil).
@@ -52,7 +54,7 @@ class DefaultFirebaseOptions {
     appId: '1:266667042579:android:1aa565f4958a7cff80dce6',
     messagingSenderId: '266667042579',
     projectId: 'smart-surveillance-a1d8e',
-    storageBucket: 'smart-surveillance-a1d8e.firebasestorage.app',
+    storageBucket: 'smart-surveillance-a1d8e.appspot.com',
   );
 
   /// Add an iOS app in Firebase Console and run FlutterFire to fill [appId] / OAuth client.
@@ -61,7 +63,7 @@ class DefaultFirebaseOptions {
     appId: '1:266667042579:android:1aa565f4958a7cff80dce6',
     messagingSenderId: '266667042579',
     projectId: 'smart-surveillance-a1d8e',
-    storageBucket: 'smart-surveillance-a1d8e.firebasestorage.app',
+    storageBucket: 'smart-surveillance-a1d8e.appspot.com',
     iosBundleId: 'com.info2.smartSurveil',
   );
 
@@ -70,7 +72,7 @@ class DefaultFirebaseOptions {
     appId: '1:266667042579:android:1aa565f4958a7cff80dce6',
     messagingSenderId: '266667042579',
     projectId: 'smart-surveillance-a1d8e',
-    storageBucket: 'smart-surveillance-a1d8e.firebasestorage.app',
+    storageBucket: 'smart-surveillance-a1d8e.appspot.com',
     iosBundleId: 'com.info2.smartSurveil',
   );
 }

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:smarthealth/app_localizations.dart';
 import 'package:smarthealth/const/color_const.dart';
@@ -10,6 +11,12 @@ import 'package:smarthealth/const/measurement_types.dart';
 import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/patient/measurement/add_measurement_screen.dart';
 import 'package:smarthealth/screens/patient/measurement/measurement_history_screen.dart';
+import 'package:smarthealth/screens/appointments/appointments_screen.dart';
+import 'package:smarthealth/screens/patient/enter_doctor_code_screen.dart';
+import 'package:smarthealth/screens/doctor/patient_medical_folder_screen.dart';
+import 'package:smarthealth/screens/patient/iot_status_screen.dart';
+import 'package:smarthealth/utils/measurement_patient_id.dart';
+import 'package:smarthealth/services/doctor_link_code_service.dart';
 import 'package:smarthealth/screens/chat/chat_screen.dart';
 import 'package:smarthealth/widgets/bottom_navbar_widget.dart';
 import 'package:smarthealth/widgets/loading_overlay.dart';
@@ -25,7 +32,6 @@ class PatientHomeDashboard extends StatefulWidget {
 
 class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
   late AppLocalizations local;
-  double screenWidth = 0;
 
   List<Map<String, dynamic>> measurementList = [];
 
@@ -38,55 +44,54 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
       MeasurementTypes.measurementTypes.length,
       (i) => {
         'type': MeasurementTypes.measurementTypes[i],
-        'lastReading': 'Last Reading - N/A',
+        'lastReading': '—',
       },
     );
-    Future.delayed(const Duration(seconds: 0), () {
-      initialize();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadMeasurements(showOverlay: true);
     });
     super.initState();
   }
 
-  Future<void> initialize() async {
-    final LoadingOverlay overlay = LoadingOverlay.of(context);
-    overlay.show();
+  List<Map<String, dynamic>> _emptyMeasurements(AppLocalizations local) {
+    return List<Map<String, dynamic>>.generate(
+      MeasurementTypes.measurementTypes.length,
+      (i) => {
+        'type': MeasurementTypes.measurementTypes[i],
+        'lastReading':
+            '${local.t('patient_last_reading_prefix') ?? ''} · ${local.t('patient_no_reading_yet') ?? ''}',
+      },
+    );
+  }
+
+  Future<void> _loadMeasurements({required bool showOverlay}) async {
+    final overlay = LoadingOverlay.of(context);
+    if (showOverlay) overlay.show();
     try {
-      measurementList = await getLastMeasurements().timeout(
+      final local = AppLocalizations.of(context)!;
+      measurementList = await getLastMeasurements(local).timeout(
         const Duration(seconds: 45),
-        onTimeout: () => List<Map<String, dynamic>>.generate(
-          MeasurementTypes.measurementTypes.length,
-          (i) => {
-            'type': MeasurementTypes.measurementTypes[i],
-            'lastReading': 'Last Reading - N/A',
-          },
-        ),
+        onTimeout: () => _emptyMeasurements(local),
       );
     } catch (e, st) {
       assert(() {
         debugPrint('PatientHome: getLastMeasurements failed: $e\n$st');
         return true;
       }());
-      measurementList = List<Map<String, dynamic>>.generate(
-        MeasurementTypes.measurementTypes.length,
-        (i) => {
-          'type': MeasurementTypes.measurementTypes[i],
-          'lastReading': 'Last Reading - N/A',
-        },
-      );
+      if (!mounted) return;
+      final local = AppLocalizations.of(context)!;
+      measurementList = _emptyMeasurements(local);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Impossible de charger toutes les mesures. Vérifiez la connexion, '
-              'les règles Firestore et les index pour la collection « measurements ».',
-            ),
-            duration: Duration(seconds: 5),
+          SnackBar(
+            content: Text(local.t('patient_snackbar_load_error') ?? ''),
+            duration: const Duration(seconds: 5),
           ),
         );
       }
     } finally {
       if (mounted) {
-        overlay.hide();
+        if (showOverlay) overlay.hide();
         setState(() {});
       }
     }
@@ -94,7 +99,9 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
 
   /// Un seul aller-retour Firestore + tri en mémoire (évite les index composites
   /// lourds patientId+type+date+time et les blocages si l’index manque).
-  Future<List<Map<String, dynamic>>> getLastMeasurements() async {
+  Future<List<Map<String, dynamic>>> getLastMeasurements(
+    AppLocalizations local,
+  ) async {
     final db = FirebaseFirestore.instance;
     final measurementsRef = db.collection('measurements');
     final measurementTypes = MeasurementTypes.measurementTypes;
@@ -103,13 +110,7 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
       patientId = userProvider.loginUser.userId.trim();
     }
     if (patientId.isEmpty) {
-      return List<Map<String, dynamic>>.generate(
-        measurementTypes.length,
-        (i) => {
-          'type': measurementTypes[i],
-          'lastReading': 'Last Reading - N/A',
-        },
-      );
+      return _emptyMeasurements(local);
     }
 
     QuerySnapshot<Map<String, dynamic>> snap;
@@ -152,7 +153,11 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
     for (final type in measurementTypes) {
       final data = byType[type];
       if (data == null) {
-        lastMeasurements.add({'type': type, 'lastReading': 'Last Reading - N/A'});
+        lastMeasurements.add({
+          'type': type,
+          'lastReading':
+              '${local.t('patient_last_reading_prefix') ?? ''} · ${local.t('patient_no_reading_yet') ?? ''}',
+        });
         continue;
       }
       final lastMeasurement = Map<String, dynamic>.from(data);
@@ -169,36 +174,41 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
         final diff = DateTime.now().difference(timestamp);
         final duration = Duration(seconds: diff.inSeconds);
         lastMeasurement['lastReading'] =
-            'Last Reading - ${_getTimeAgo(duration)} ago';
+            '${local.t('patient_last_reading_prefix') ?? ''} · ${_formatRecency(duration, local)}';
       } catch (_) {
-        lastMeasurement['lastReading'] = 'Last Reading - N/A';
+        lastMeasurement['lastReading'] =
+            '${local.t('patient_last_reading_prefix') ?? ''} · ${local.t('patient_no_reading_yet') ?? ''}';
       }
       lastMeasurements.add(lastMeasurement);
     }
     return lastMeasurements;
   }
 
-  String _getTimeAgo(Duration duration) {
+  bool get _needsDoctorLink =>
+      DoctorLinkCodeService.patientNeedsDoctorLink(userProvider.loginUser);
+
+  String _formatRecency(Duration duration, AppLocalizations local) {
+    String tpl(String key, int n) =>
+        (local.t(key) ?? '').replaceAll('{n}', '$n');
     if (duration.inSeconds < 60) {
-      return '${duration.inSeconds} seconds';
-    } else if (duration.inMinutes < 60) {
-      return '${duration.inMinutes} minutes';
-    } else if (duration.inHours < 24) {
-      return '${duration.inHours} hours';
-    } else if (duration.inDays < 30) {
-      return '${duration.inDays} days';
+      return tpl('patient_time_ago_seconds', duration.inSeconds);
     }
-    return '${duration.inDays} days';
+    if (duration.inMinutes < 60) {
+      return tpl('patient_time_ago_minutes', duration.inMinutes);
+    }
+    if (duration.inHours < 24) {
+      return tpl('patient_time_ago_hours', duration.inHours);
+    }
+    return tpl('patient_time_ago_days', duration.inDays);
   }
 
   Future<void> _openChatWithDoctor() async {
     final doctorRef = (userProvider.loginUser.doctor ?? '').trim();
     if (doctorRef.isEmpty || doctorRef == 'N/A') {
       if (!mounted) return;
+      final loc = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Aucun médecin assigné. Votre médecin doit vous ajouter à sa liste.'),
-        ),
+        SnackBar(content: Text(loc.t('patient_snackbar_no_doctor') ?? '')),
       );
       return;
     }
@@ -211,10 +221,9 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
 
     if (!mounted) return;
     if (q.docs.isEmpty) {
+      final loc = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Médecin introuvable. Réessayez plus tard.'),
-        ),
+        SnackBar(content: Text(loc.t('patient_snackbar_doctor_not_found') ?? '')),
       );
       return;
     }
@@ -246,10 +255,10 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.textWhite.withOpacity(0.15),
+        color: AppColors.textWhite.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: AppColors.textWhite.withOpacity(0.2),
+          color: AppColors.textWhite.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -265,7 +274,7 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
           Text(
             title,
             style: AppStyles.bodySmall.copyWith(
-              color: AppColors.textWhite.withOpacity(0.8),
+              color: AppColors.textWhite.withValues(alpha: 0.8),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -284,7 +293,7 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
               Text(
                 unit,
                 style: AppStyles.bodySmall.copyWith(
-                  color: AppColors.textWhite.withOpacity(0.8),
+                  color: AppColors.textWhite.withValues(alpha: 0.8),
                 ),
               ),
             ],
@@ -343,7 +352,9 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
               type: type.toString(),
             ),
           ),
-        ).then((value) => {initialize()});
+        ).then((_) {
+          if (mounted) _loadMeasurements(showOverlay: false);
+        });
       },
       borderRadius: BorderRadius.circular(16),
       child: Container(
@@ -351,7 +362,10 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(
+            color: AppColors.border.withValues(alpha: 0.75),
+          ),
+          boxShadow: AppStyles.cardShadow,
         ),
         child: Row(
           children: [
@@ -359,7 +373,7 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
+                color: color.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Icon(
@@ -417,45 +431,75 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
     );
   }
 
+  String _quickValueForType(String type) {
+    try {
+      final item = measurementList.firstWhere(
+        (e) => e['type']?.toString() == type,
+        orElse: () => {},
+      );
+      if (item.isEmpty || !item.containsKey('reading')) return '—';
+      final r = item['reading'];
+      if (r == null) return '—';
+      return r.toString();
+    } catch (_) {
+      return '—';
+    }
+  }
+
+  String _quickUnitForType(String type) {
+    switch (type) {
+      case 'Heart Rate':
+        return 'bpm';
+      case 'Body Temperature':
+        return '°F';
+      default:
+        return '';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     local = AppLocalizations.of(context)!;
-    screenWidth = MediaQuery.of(context).size.width;
 
-    return WillPopScope(
-      onWillPop: () async {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) async {
+        if (didPop) return;
+        final loc = AppLocalizations.of(context)!;
         final shouldExit = await showDialog<bool>(
               context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Quitter l’application ?'),
-                content: const Text(
-                    'Voulez-vous fermer SmartHealth ? Votre session restera connectée.'),
+              builder: (ctx) => AlertDialog(
+                title: Text(loc.t('exit_app_title') ?? ''),
+                content: Text(loc.t('exit_app_message') ?? ''),
                 actions: [
                   TextButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: const Text('Annuler'),
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    child: Text(loc.t('cancel')!),
                   ),
                   TextButton(
-                    onPressed: () => Navigator.of(context).pop(true),
-                    child: const Text('Quitter'),
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    child: Text(loc.t('exit_app_confirm') ?? ''),
                   ),
                 ],
               ),
             ) ??
             false;
-        if (shouldExit) {
+        if (shouldExit && context.mounted) {
           await SystemNavigator.pop();
         }
-        return false;
       },
       child: Scaffold(
         extendBody: true,
         backgroundColor: AppColors.scaffoldBackground,
         bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 0),
         body: SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
+          child: RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () => _loadMeasurements(showOverlay: false),
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Column(
+                children: [
                 // Modern Header Section
                 Container(
                   decoration: BoxDecoration(
@@ -485,7 +529,8 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
                                   Text(
                                     '${local.t('hello')!} ${userProvider.loginUser.firstName}',
                                     style: AppStyles.bodyMedium.copyWith(
-                                      color: AppColors.textWhite.withOpacity(0.9),
+                                      color: AppColors.textWhite
+                                          .withValues(alpha: 0.9),
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
@@ -502,9 +547,17 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
                             ),
                             Row(
                               children: [
-                                ProfileAvatar(
-                                  size: 56,
-                                  editable: false,
+                                Consumer<UserProvider>(
+                                  builder: (context, up, _) {
+                                    final url = up.loginUser.profilePhotoUrl
+                                        .trim();
+                                    return ProfileAvatar(
+                                      size: 56,
+                                      editable: false,
+                                      imageUrl:
+                                          url.isEmpty ? null : url,
+                                    );
+                                  },
                                 ),
                               ],
                             ),
@@ -522,7 +575,7 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
                               borderRadius: BorderRadius.circular(30),
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.primary.withOpacity(0.3),
+                                  color: AppColors.primary.withValues(alpha: 0.3),
                                   blurRadius: 12,
                                   offset: const Offset(0, 6),
                                 ),
@@ -538,7 +591,11 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
                                     MaterialPageRoute(
                                       builder: (context) => const AddMeasurementScreen(),
                                     ),
-                                  );
+                                  ).then((_) {
+                                    if (mounted) {
+                                      _loadMeasurements(showOverlay: false);
+                                    }
+                                  });
                                 },
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
@@ -555,7 +612,8 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
                                       ),
                                       const SizedBox(width: 8),
                                       Text(
-                                        'Add Measurement',
+                                        local.t('patient_home_add_measurement') ??
+                                            'Add measurement',
                                         style: AppStyles.bodyLarge.copyWith(
                                           color: AppColors.textWhite,
                                           fontWeight: FontWeight.w600,
@@ -569,42 +627,27 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
                           ),
                         ),
                         
-                        const SizedBox(height: 12),
-                        TextButton.icon(
-                          onPressed: _openChatWithDoctor,
-                          icon: Icon(
-                            Icons.chat_bubble_outline,
-                            color: AppColors.textWhite,
-                          ),
-                          label: Text(
-                            'Contacter mon médecin',
-                            style: AppStyles.bodyMedium.copyWith(
-                              color: AppColors.textWhite,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 20),
                         // Quick Stats Cards
                         Row(
                           children: [
                             Expanded(
                               child: _buildQuickStatCard(
-                                icon: Icons.favorite,
-                                title: "Heart Rate",
-                                value: "72",
-                                unit: "bpm",
+                                icon: Icons.favorite_rounded,
+                                title: local.t('patient_stat_hr') ?? 'Heart rate',
+                                value: _quickValueForType('Heart Rate'),
+                                unit: _quickUnitForType('Heart Rate'),
                                 color: AppColors.statusNormal,
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: _buildQuickStatCard(
-                                icon: Icons.thermostat,
-                                title: "Temperature",
-                                value: "98.6",
-                                unit: "°F",
+                                icon: Icons.thermostat_rounded,
+                                title:
+                                    local.t('patient_stat_temp') ?? 'Temperature',
+                                value: _quickValueForType('Body Temperature'),
+                                unit: _quickUnitForType('Body Temperature'),
                                 color: AppColors.statusWarning,
                               ),
                             ),
@@ -614,10 +657,186 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
                     ),
                   ),
                 ),
-                
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        local.t('patient_home_quick_links') ?? 'Shortcuts',
+                        style: AppStyles.heading4.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 1.42,
+                        children: [
+                          _patientQuickLink(
+                            icon: Icons.event_available_rounded,
+                            label: local.t('appointments') ?? '',
+                            color: AppColors.primary,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const AppointmentsScreen(),
+                                ),
+                              );
+                            },
+                          ),
+                          _patientQuickLink(
+                            icon: Icons.chat_bubble_rounded,
+                            label: local.t('patient_home_chat_doctor') ?? '',
+                            color: AppColors.accent,
+                            onTap: _openChatWithDoctor,
+                          ),
+                          _patientQuickLink(
+                            icon: Icons.bluetooth_rounded,
+                            label: local.t('patient_home_mi_band_hr') ?? '',
+                            color: AppColors.info,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const AddMeasurementScreen(
+                                    type: 'Heart Rate',
+                                  ),
+                                ),
+                              ).then((_) {
+                                if (mounted) {
+                                  _loadMeasurements(showOverlay: false);
+                                }
+                              });
+                            },
+                          ),
+                          _patientQuickLink(
+                            icon: Icons.hub_rounded,
+                            label: local.t('patient_home_iot_status') ?? '',
+                            color: AppColors.textSecondary,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const IotStatusScreen(),
+                                ),
+                              );
+                            },
+                          ),
+                          _patientQuickLink(
+                            icon: Icons.folder_shared_outlined,
+                            label: local.t('medical_folder_title') ?? '',
+                            color: AppColors.primary,
+                            onTap: () {
+                              final fsId =
+                                  userProvider.loginUser.documentId.trim();
+                              if (fsId.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      local.t('medical_folder_profile_error') ??
+                                          'Profile not ready. Try again.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PatientMedicalFolderScreen(
+                                    patientQueryId: measurementPatientId(
+                                      userProvider.loginUser,
+                                    ),
+                                    patientFirestoreDocId: fsId,
+                                    allowUpload: false,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (_needsDoctorLink)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: Material(
+                      color: AppColors.calmBlue,
+                      borderRadius: BorderRadius.circular(16),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () async {
+                          final linked = await Navigator.push<bool>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const EnterDoctorCodeScreen(
+                                bottomNavIndex: 0,
+                              ),
+                            ),
+                          );
+                          if (linked == true && mounted) {
+                            final uid = FirebaseAuth.instance.currentUser?.uid ??
+                                userProvider.loginUser.userId;
+                            if (uid.isNotEmpty) {
+                              await userProvider.loadUser(uid);
+                            }
+                            setState(() {});
+                            _loadMeasurements(showOverlay: false);
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.link_rounded,
+                                color: AppColors.primary,
+                                size: 28,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      local.t('patient_link_doctor_banner_title') ??
+                                          'Link your doctor',
+                                      style: AppStyles.heading4.copyWith(
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      local.t('patient_link_doctor_banner_cta') ??
+                                          'Enter the code',
+                                      style: AppStyles.bodySmall.copyWith(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textTertiary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 // Measurements Section
                 Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 100),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -638,10 +857,14 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
                                 MaterialPageRoute(
                                   builder: (context) => const AddMeasurementScreen(),
                                 ),
-                              ).then((value) => {initialize()});
+                              ).then((_) {
+                                if (mounted) {
+                                  _loadMeasurements(showOverlay: false);
+                                }
+                              });
                             },
                             child: Text(
-                              'Add New',
+                              local.t('patient_home_add_new') ?? 'Add',
                               style: AppStyles.bodyMedium.copyWith(
                                 color: AppColors.primary,
                                 fontWeight: FontWeight.w600,
@@ -665,14 +888,63 @@ class _PatientHomeDashboardState extends State<PatientHomeDashboard> {
                           ),
                           child: _buildMeasurementCard(type, item, local),
                         );
-                      }).toList(),
+                      }),
                     ],
                   ),
                 ),
               ],
             ),
           ),
+        ),
       ),
+    ),
+    );
+  }
+
+  Widget _patientQuickLink({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: AppColors.surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.border),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 24),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppStyles.bodySmall.copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

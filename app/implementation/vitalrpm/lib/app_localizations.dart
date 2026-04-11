@@ -64,9 +64,7 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) {
-    // Include all of your supported language codes here
-    return ['en', 'si', 'ta', 'ar', 'fr', 'ko', 'hi', 'ms', 'id']
-        .contains(locale.languageCode);
+    return const {'en', 'fr', 'ar'}.contains(locale.languageCode);
   }
 
   @override

@@ -19,6 +19,7 @@ import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'package:smarthealth/widgets/utility.dart';
 import 'package:smarthealth/utils/app_navigation.dart';
+import 'package:smarthealth/utils/measurement_patient_id.dart';
 
 class AssessmentHistoryScreen extends StatefulWidget {
   const AssessmentHistoryScreen({Key? key}) : super(key: key);
@@ -47,25 +48,36 @@ class _AssessmentHistoryScreenState extends State<AssessmentHistoryScreen> {
     final measurementTypes = MeasurementTypes.measurementTypes;
     final vitalsigns = [];
     final vitalDocs = [];
+    final pid = measurementPatientId(userProvider.loginUser);
     for (String type in measurementTypes) {
       final snapshot = await measurementsRef
-          .where('patientId', isEqualTo: userProvider.loginUser.documentId)
+          .where('patientId', isEqualTo: pid)
           .where('type', isEqualTo: type)
-          .orderBy('date', descending: true)
-          .orderBy('time', descending: true)
-          .limit(1)
+          .limit(50)
           .get();
-      if (snapshot.docs.isNotEmpty) {
-        final measurement = snapshot.docs.first.data();
-        final reading = measurement['reading'];
-        if (type == "Blood Pressure") {
-          vitalsigns.add(double.parse(reading['systolic']));
-          vitalsigns.add(double.parse(reading['diastolic']));
-        } else {
-          vitalsigns.add(double.parse(reading));
+      if (snapshot.docs.isEmpty) continue;
+      final docs = snapshot.docs.toList();
+      docs.sort((a, b) {
+        final ma = a.data();
+        final mb = b.data();
+        final ta = ma['timestamp'];
+        final tb = mb['timestamp'];
+        if (ta is Timestamp && tb is Timestamp) {
+          return tb.compareTo(ta);
         }
-        vitalDocs.add(measurement['docId'].toString());
+        final sa = '${ma['date'] ?? ''} ${ma['time'] ?? ''}'.trim();
+        final sb = '${mb['date'] ?? ''} ${mb['time'] ?? ''}'.trim();
+        return sb.compareTo(sa);
+      });
+      final measurement = docs.first.data();
+      final reading = measurement['reading'];
+      if (type == "Blood Pressure") {
+        vitalsigns.add(double.parse(reading['systolic']));
+        vitalsigns.add(double.parse(reading['diastolic']));
+      } else {
+        vitalsigns.add(double.parse(reading));
       }
+      vitalDocs.add(measurement['docId'].toString());
     }
     return {"vitals": vitalsigns, "documents": vitalDocs};
   }

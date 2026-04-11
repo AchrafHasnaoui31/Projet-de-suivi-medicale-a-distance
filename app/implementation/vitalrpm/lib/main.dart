@@ -7,11 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:smarthealth/app_localizations.dart';
-import 'package:smarthealth/const/color_const.dart';
 import 'package:smarthealth/firebase_options.dart';
+import 'package:smarthealth/theme/app_theme.dart';
 import 'package:smarthealth/providers/common_provider.dart';
 import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/services/chat_notification_service.dart';
+import 'package:smarthealth/services/doctor_link_alert_service.dart';
 import 'package:smarthealth/splash_screen.dart';
 
 void main() async {
@@ -31,6 +32,7 @@ void main() async {
   }
   try {
     await ChatNotificationService.instance.init();
+    await DoctorLinkAlertService.instance.ensureChannel();
   } catch (_) {}
   runApp(const MyApp());
 }
@@ -104,10 +106,7 @@ class _MyAppState extends State<MyApp> {
       child: MaterialApp(
         title: 'SmartHealth',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          primaryColor: AppColors.blue,
-          scaffoldBackgroundColor: Colors.white,
-        ),
+        theme: AppTheme.light,
         locale: _locale,
         supportedLocales: const [
           Locale('en', 'US'),
@@ -121,10 +120,12 @@ class _MyAppState extends State<MyApp> {
           GlobalCupertinoLocalizations.delegate,
         ],
         localeResolutionCallback: (deviceLocale, supportedLocales) {
-          for (var locale in supportedLocales) {
-            if (locale.languageCode == deviceLocale!.languageCode &&
-                locale.countryCode == deviceLocale.countryCode) {
-              return deviceLocale;
+          if (deviceLocale == null) {
+            return supportedLocales.first;
+          }
+          for (final locale in supportedLocales) {
+            if (locale.languageCode == deviceLocale.languageCode) {
+              return locale;
             }
           }
           return supportedLocales.first;

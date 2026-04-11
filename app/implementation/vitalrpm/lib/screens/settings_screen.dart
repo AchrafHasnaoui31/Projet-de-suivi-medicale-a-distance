@@ -1,7 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smarthealth/app_localizations.dart';
 import 'package:smarthealth/const/color_const.dart';
 import 'package:smarthealth/const/app_styles.dart';
@@ -10,10 +10,17 @@ import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/auth/auth_wrapper.dart';
 import 'package:smarthealth/widgets/profile_avatar.dart';
 import 'package:smarthealth/screens/change_language_screen.dart';
-import 'package:smarthealth/screens/page_unavailable_screen.dart';
+import 'package:smarthealth/screens/patient/enter_doctor_code_screen.dart';
+import 'package:smarthealth/services/doctor_link_code_service.dart';
+import 'package:smarthealth/screens/settings/about_screen.dart';
+import 'package:smarthealth/screens/settings/edit_profile_screen.dart';
+import 'package:smarthealth/screens/settings/help_support_screen.dart';
+import 'package:smarthealth/screens/settings/legal_screen.dart';
+import 'package:smarthealth/screens/settings/notification_settings_screen.dart';
 import 'package:smarthealth/widgets/bottom_navbar_widget.dart';
 import 'package:smarthealth/widgets/loading_overlay.dart';
 import 'package:smarthealth/services/chat_notification_service.dart';
+import 'package:smarthealth/services/doctor_link_alert_service.dart';
 import 'package:smarthealth/utils/app_navigation.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -38,7 +45,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     local = AppLocalizations.of(context)!;
-    var screenWidth = MediaQuery.of(context).size.width;
+    loginUser = context.watch<UserProvider>().loginUser;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -76,9 +83,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        "Manage your account settings",
+                        local.t('settings_manage_account') ?? '',
                         style: AppStyles.bodyMedium.copyWith(
-                          color: AppColors.textWhite.withOpacity(0.9),
+                          color: AppColors.textWhite.withValues(alpha: 0.9),
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -104,9 +111,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ProfileAvatar(
                             size: 60,
                             editable: true,
-                            onTap: () {
-                              // Refresh the UI when avatar changes
-                              setState(() {});
+                            imageUrl: loginUser.profilePhotoUrl.trim().isEmpty
+                                ? null
+                                : loginUser.profilePhotoUrl,
+                            onPhotoPicked: (file) async {
+                              final uid =
+                                  FirebaseAuth.instance.currentUser?.uid ?? '';
+                              if (uid.isEmpty) return;
+                              final overlay = LoadingOverlay.of(context);
+                              overlay.show();
+                              try {
+                                await userProvider.uploadProfilePhoto(
+                                  uid,
+                                  loginUser.documentId,
+                                  file,
+                                );
+                                await userProvider.loadUser(uid);
+                                if (mounted) {
+                                  setState(() {
+                                    loginUser = userProvider.loginUser;
+                                  });
+                                }
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('$e'),
+                                      backgroundColor: AppColors.error,
+                                    ),
+                                  );
+                                }
+                              } finally {
+                                overlay.hide();
+                              }
                             },
                           ),
                           const SizedBox(width: 16),
@@ -130,7 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  "User Type: ${loginUser.userType}",
+                                  '${local.t('settings_user_type') ?? 'Account type'}: ${loginUser.userType}',
                                   style: AppStyles.bodySmall.copyWith(
                                     color: AppColors.textTertiary,
                                   ),
@@ -143,12 +180,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     
                     const SizedBox(height: 24),
-                    
+                    _buildSettingsOption(
+                      icon: Icons.person_outline_rounded,
+                      title: local.t('settings_edit_profile_title') ??
+                          'Profile & photo',
+                      subtitle:
+                          local.t('settings_edit_profile_subtitle') ?? '',
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          CupertinoPageRoute(
+                            builder: (_) => const EditProfileScreen(),
+                          ),
+                        );
+                        if (mounted) {
+                          final uid =
+                              FirebaseAuth.instance.currentUser?.uid ?? '';
+                          if (uid.isNotEmpty) {
+                            await userProvider.loadUser(uid);
+                          }
+                          setState(() {
+                            loginUser = userProvider.loginUser;
+                          });
+                        }
+                      },
+                    ),
+                    if (DoctorLinkCodeService.patientNeedsDoctorLink(loginUser))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: _buildSettingsOption(
+                          icon: Icons.link_rounded,
+                          title: local.t('patient_enter_doctor_code_title') ??
+                              'Doctor code',
+                          subtitle: local.t('patient_link_doctor_banner_cta') ??
+                              '',
+                          onTap: () async {
+                            final linked = await Navigator.push<bool>(
+                              context,
+                              CupertinoPageRoute(
+                                builder: (_) => const EnterDoctorCodeScreen(
+                                  bottomNavIndex: 3,
+                                ),
+                              ),
+                            );
+                            if (linked == true && mounted) {
+                              final uid =
+                                  FirebaseAuth.instance.currentUser?.uid ??
+                                      loginUser.userId;
+                              if (uid.isNotEmpty) {
+                                await userProvider.loadUser(uid);
+                              }
+                              setState(() {
+                                loginUser = userProvider.loginUser;
+                              });
+                            }
+                          },
+                        ),
+                      ),
                     // Settings Options
                     _buildSettingsOption(
                       icon: Icons.language,
-                      title: "Language",
-                      subtitle: "Change app language",
+                      title: local.t('settings_language_title') ?? 'Language',
+                      subtitle:
+                          local.t('settings_language_subtitle') ?? '',
                       onTap: () {
                         Navigator.push(
                           context,
@@ -161,13 +255,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     
                     _buildSettingsOption(
                       icon: Icons.notifications_outlined,
-                      title: "Notifications",
-                      subtitle: "Manage notification preferences",
+                      title: local.t('settings_notifications_title') ??
+                          local.t('notification_settings')!,
+                      subtitle:
+                          local.t('settings_notifications_subtitle') ?? '',
                       onTap: () {
                         Navigator.push(
                           context,
                           CupertinoPageRoute(
-                            builder: (context) => const PageUnavailableScreen(),
+                            builder: (context) =>
+                                const NotificationSettingsScreen(),
                           ),
                         );
                       },
@@ -175,13 +272,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     
                     _buildSettingsOption(
                       icon: Icons.privacy_tip_outlined,
-                      title: "Privacy Policy",
-                      subtitle: "View our privacy policy",
+                      title: local.t('settings_privacy_title') ?? '',
+                      subtitle: local.t('settings_privacy_subtitle') ?? '',
                       onTap: () {
                         Navigator.push(
                           context,
                           CupertinoPageRoute(
-                            builder: (context) => const PageUnavailableScreen(),
+                            builder: (context) => const LegalScreen(),
                           ),
                         );
                       },
@@ -189,13 +286,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     
                     _buildSettingsOption(
                       icon: Icons.help_outline,
-                      title: "Help & Support",
-                      subtitle: "Get help and contact support",
+                      title: local.t('settings_help_title') ??
+                          local.t('help_and_support')!,
+                      subtitle: local.t('settings_help_subtitle') ?? '',
                       onTap: () {
                         Navigator.push(
                           context,
                           CupertinoPageRoute(
-                            builder: (context) => const PageUnavailableScreen(),
+                            builder: (context) => const HelpSupportScreen(),
                           ),
                         );
                       },
@@ -203,13 +301,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     
                     _buildSettingsOption(
                       icon: Icons.info_outline,
-                      title: "About",
-                      subtitle: "App version and information",
+                      title: local.t('settings_about_title') ?? '',
+                      subtitle: local.t('settings_about_subtitle') ?? '',
                       onTap: () {
                         Navigator.push(
                           context,
                           CupertinoPageRoute(
-                            builder: (context) => const PageUnavailableScreen(),
+                            builder: (context) => const AboutScreen(),
                           ),
                         );
                       },
@@ -221,9 +319,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Container(
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        color: AppColors.error.withOpacity(0.1),
+                        color: AppColors.error.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.error.withOpacity(0.3)),
+                        border: Border.all(
+                          color: AppColors.error.withValues(alpha: 0.3),
+                        ),
                       ),
                       child: ListTile(
                         leading: Icon(
@@ -271,7 +371,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: AppColors.primary.withOpacity(0.1),
+            color: AppColors.primary.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
@@ -307,6 +407,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // Capture the Settings screen context because the dialog context becomes
     // invalid once we pop it.
     final rootContext = context;
+    final loc = AppLocalizations.of(rootContext)!;
     showDialog(
       context: rootContext,
       builder: (BuildContext dialogContext) {
@@ -315,13 +416,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             borderRadius: BorderRadius.circular(16),
           ),
           title: Text(
-            'Logout',
+            loc.t('logout_dialog_title') ?? 'Logout',
             style: AppStyles.heading4.copyWith(
               color: AppColors.textPrimary,
             ),
           ),
           content: Text(
-            'Are you sure you want to logout?',
+            loc.t('logout_dialog_message') ?? '',
             style: AppStyles.bodyMedium.copyWith(
               color: AppColors.textSecondary,
             ),
@@ -332,7 +433,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Navigator.of(dialogContext).pop();
               },
               child: Text(
-                'Cancel',
+                loc.t('cancel')!,
                 style: AppStyles.bodyMedium.copyWith(
                   color: AppColors.textSecondary,
                 ),
@@ -348,6 +449,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   // Wait for Firebase to finish signing out.
                   await userProvider.logout();
                   ChatNotificationService.instance.stopListening();
+                  DoctorLinkAlertService.instance.stopListening();
                 } finally {
                   LoadingOverlay.of(rootContext).hide();
                 }
@@ -367,7 +469,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               child: Text(
-                'Logout',
+                loc.t('log_out')!,
                 style: AppStyles.bodyMedium.copyWith(
                   color: AppColors.textWhite,
                 ),

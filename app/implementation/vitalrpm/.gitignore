@@ -45,3 +45,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# VPS / Firebase service account (never commit)
+**/firebase-adminsdk*.json
+**/*serviceAccount*.json
+server/profile_photo_api/.venv/

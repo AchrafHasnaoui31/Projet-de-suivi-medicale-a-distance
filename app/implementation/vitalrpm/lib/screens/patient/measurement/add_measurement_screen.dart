@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +14,10 @@ import 'package:smarthealth/widgets/label_text_field_widget.dart';
 import 'package:smarthealth/widgets/label_time_field_widget.dart';
 import 'package:smarthealth/widgets/loading_overlay.dart';
 import 'package:smarthealth/utils/app_navigation.dart';
+import 'package:smarthealth/utils/measurement_patient_id.dart';
+import 'package:smarthealth/services/miband_service.dart';
+import 'package:smarthealth/services/zepp_health_service.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class AddMeasurementScreen extends StatefulWidget {
   const AddMeasurementScreen({super.key, this.type, this.patientId});
@@ -27,6 +32,11 @@ class AddMeasurementScreen extends StatefulWidget {
 class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
   late UserProvider userProvider;
   late bool isUserDoctor;
+  bool _isReadingFromBand = false;
+  bool _isLiveReadingFromBand = false;
+  bool _isImportingFromZepp = false;
+  StreamSubscription<int>? _heartRateSub;
+  dynamic _connectedBandDevice;
   
   @override
   void initState() {
@@ -36,6 +46,16 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
       selectedMeasurementType = widget.type;
     }
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _heartRateSub?.cancel();
+    final d = _connectedBandDevice;
+    if (d != null) {
+      d.disconnect();
+    }
+    super.dispose();
   }
 
   String? selectedMeasurementType;
@@ -205,6 +225,10 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
                             }).toList(),
                             onChanged: (String? newValue) {
                               print('Dropdown onChanged called with: $newValue');
+                              if (newValue != 'Heart Rate' &&
+                                  _isLiveReadingFromBand) {
+                                _stopLiveHeartRate();
+                              }
                               setState(() {
                                 selectedMeasurementType = newValue;
                                 print('Updated selectedMeasurementType to: $selectedMeasurementType');
@@ -459,6 +483,80 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
             ),
           ],
         );
+      case "Heart Rate":
+        return Column(
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: LabelTextFieldWidget(
+                controller: readingController,
+                label: "Heart Rate",
+                hintText: "Value (bpm)",
+                textInputType: TextInputType.number,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _isReadingFromBand ? null : _readHeartRateFromMiBand,
+                icon: _isReadingFromBand
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.bluetooth_searching),
+                label: Text(
+                  _isReadingFromBand
+                      ? 'Reading from Mi Band 4...'
+                      : 'Read from Mi Band 4',
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed:
+                    _isImportingFromZepp ? null : _importHeartRateFromZeppLife,
+                icon: _isImportingFromZepp
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.sync),
+                label: Text(
+                  _isImportingFromZepp
+                      ? 'Importing from Zepp Life...'
+                      : 'Import from Zepp Life (official)',
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _isLiveReadingFromBand
+                    ? _stopLiveHeartRate
+                    : _startLiveHeartRate,
+                icon: Icon(
+                  _isLiveReadingFromBand ? Icons.stop_circle : Icons.graphic_eq,
+                ),
+                label: Text(
+                  _isLiveReadingFromBand
+                      ? 'Stop live heart rate'
+                      : 'Start live heart rate',
+                ),
+              ),
+            ),
+          ],
+        );
       default:
         return Container(
           decoration: BoxDecoration(
@@ -508,8 +606,9 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
       final docRef = measurementsRef.doc();
       await docRef.set({
         'docId': docRef.id,
-        'patientId':
-            isUserDoctor ? widget.patientId : userProvider.loginUser.documentId,
+        'patientId': isUserDoctor
+            ? widget.patientId
+            : measurementPatientId(userProvider.loginUser),
         'type': type,
         'reading': readingData,
         'unit': _getUnitForType(type),
@@ -539,6 +638,134 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
           ),
         );
       }
+    }
+  }
+
+  Future<void> _readHeartRateFromMiBand() async {
+    setState(() => _isReadingFromBand = true);
+    try {
+      final device = await MiBandService.scanAndPickMiBand();
+      final bpm = await MiBandService.readHeartRateFromDevice(device);
+      if (!mounted) return;
+      setState(() {
+        selectedMeasurementType = 'Heart Rate';
+        readingController.text = bpm.toString();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Heart rate captured: $bpm bpm'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e.toString();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to read from Mi Band: $e'),
+          backgroundColor: AppColors.error,
+          action: msg.toLowerCase().contains('permission')
+              ? SnackBarAction(
+                  label: 'Settings',
+                  onPressed: () {
+                    openAppSettings();
+                  },
+                )
+              : null,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isReadingFromBand = false);
+      }
+    }
+  }
+
+  Future<void> _startLiveHeartRate() async {
+    if (_isLiveReadingFromBand) return;
+    setState(() => _isLiveReadingFromBand = true);
+    try {
+      final streamConn = await MiBandService.connectAndStreamHeartRate();
+      _connectedBandDevice = streamConn.device;
+      _heartRateSub?.cancel();
+      _heartRateSub = streamConn.heartRateStream.listen((bpm) {
+        if (!mounted) return;
+        setState(() {
+          selectedMeasurementType = 'Heart Rate';
+          readingController.text = bpm.toString();
+        });
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Live heart rate started'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLiveReadingFromBand = false);
+        final msg = e.toString();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Unable to start live heart rate: $e'),
+            backgroundColor: AppColors.error,
+            action: msg.toLowerCase().contains('permission')
+                ? SnackBarAction(
+                    label: 'Settings',
+                    onPressed: () {
+                      openAppSettings();
+                    },
+                  )
+                : null,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _importHeartRateFromZeppLife() async {
+    if (_isImportingFromZepp) return;
+    setState(() => _isImportingFromZepp = true);
+    try {
+      final bpm = await ZeppHealthService.getLatestHeartRateBpm();
+      if (!mounted) return;
+      setState(() {
+        selectedMeasurementType = 'Heart Rate';
+        readingController.text = bpm.toString();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Imported from Zepp Life/Health Connect: $bpm bpm'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Zepp Life import failed: $e'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isImportingFromZepp = false);
+      }
+    }
+  }
+
+  Future<void> _stopLiveHeartRate() async {
+    await _heartRateSub?.cancel();
+    _heartRateSub = null;
+    final d = _connectedBandDevice;
+    _connectedBandDevice = null;
+    if (d != null) {
+      await d.disconnect();
+    }
+    if (mounted) {
+      setState(() => _isLiveReadingFromBand = false);
     }
   }
 

@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../services/messaging_service.dart';
+import '../../environment.dart';
 import '../../providers/user_provider.dart';
 import '../../const/color_const.dart';
 import '../../const/app_styles.dart';
@@ -29,6 +30,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   Future<Map<String, dynamic>> _getUserInfo(String userId) async {
+    if (userId == Environment.aiReceiverId) {
+      return {
+        'name': 'AI Assistant',
+        'email': 'ai@smarthealth',
+        'userType': 'assistant',
+      };
+    }
+
     try {
       final query = await FirebaseFirestore.instance
           .collection('usermaster')
@@ -98,57 +107,60 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           }
 
           final conversations = snapshot.data ?? [];
+          final aiConversation = conversations.where(
+            (conversation) => conversation['userId'] == Environment.aiReceiverId,
+          );
+          final otherConversations = conversations.where(
+            (conversation) => conversation['userId'] != Environment.aiReceiverId,
+          );
 
-          if (conversations.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.chat_bubble_outline,
-                    size: 64,
-                    color: AppColors.textTertiary,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No conversations yet',
-                    style: AppStyles.heading4.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Start a conversation to see messages here',
-                    style: AppStyles.bodyMedium.copyWith(
-                      color: AppColors.textTertiary,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          return ListView.builder(
+          return ListView(
             padding: const EdgeInsets.all(16),
-            itemCount: conversations.length,
-            itemBuilder: (context, index) {
-              final conversation = conversations[index];
-              return FutureBuilder<Map<String, dynamic>>(
-                future: _getUserInfo(conversation['userId']),
-                builder: (context, userSnapshot) {
-                  final userInfo = userSnapshot.data ?? {
-                    'name': 'Loading...',
-                    'email': '',
-                    'userType': 'unknown',
-                  };
+            children: [
+              _buildAiQuickTile(
+                existingConversation: aiConversation.isNotEmpty
+                    ? aiConversation.first
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              ...otherConversations.map((conversation) {
+                return FutureBuilder<Map<String, dynamic>>(
+                  future: _getUserInfo(conversation['userId']),
+                  builder: (context, userSnapshot) {
+                    final userInfo = userSnapshot.data ?? {
+                      'name': 'Loading...',
+                      'email': '',
+                      'userType': 'unknown',
+                    };
 
-                  return _buildConversationTile(
-                    conversation: conversation,
-                    userInfo: userInfo,
-                  );
-                },
-              );
-            },
+                    return _buildConversationTile(
+                      conversation: conversation,
+                      userInfo: userInfo,
+                    );
+                  },
+                );
+              }),
+              if (otherConversations.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 28),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.chat_bubble_outline,
+                        size: 48,
+                        color: AppColors.textTertiary,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'No user conversations yet',
+                        style: AppStyles.bodyMedium.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           );
         },
       ),
@@ -259,6 +271,63 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final t = name?.trim() ?? '';
     if (t.isEmpty) return '?';
     return t[0].toUpperCase();
+  }
+
+  Widget _buildAiQuickTile({Map<String, dynamic>? existingConversation}) {
+    return Container(
+      decoration: AppStyles.cardDecoration(
+        boxShadow: AppStyles.cardShadow,
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(16),
+        leading: Container(
+          width: 50,
+          height: 50,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: AppColors.primaryGradient,
+            ),
+            borderRadius: BorderRadius.circular(25),
+          ),
+          child: Icon(Icons.smart_toy, color: AppColors.textWhite),
+        ),
+        title: Text(
+          'AI Assistant',
+          style: AppStyles.bodyLarge.copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          existingConversation?['lastMessage'] ??
+              'Ask health questions and get quick guidance',
+          style: AppStyles.bodyMedium.copyWith(
+            color: AppColors.textSecondary,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Text(
+          Environment.isAiEnabled ? 'Online' : 'Configure key',
+          style: AppStyles.bodySmall.copyWith(
+            color: Environment.isAiEnabled
+                ? AppColors.success
+                : AppColors.warning,
+          ),
+        ),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const ChatScreen(
+                receiverId: Environment.aiReceiverId,
+                receiverName: 'AI Assistant',
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   String _formatTimestamp(Timestamp timestamp) {

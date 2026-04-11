@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/patient/measurement/add_measurement_screen.dart';
 import 'package:smarthealth/utils/app_navigation.dart';
+import 'package:smarthealth/utils/measurement_patient_id.dart';
 
 class MeasurementHistoryScreen extends StatefulWidget {
   const MeasurementHistoryScreen({Key? key, required this.type, this.patientId})
@@ -198,50 +199,87 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                           ),
                         ),
                       ),
-                      StreamBuilder<QuerySnapshot>(
-                          stream: FirebaseFirestore.instance
-                              .collection('measurements')
-                              .where('patientId',
-                                  isEqualTo: isUserDoctor
-                                      ? widget.patientId
-                                      : userProvider.loginUser.documentId)
-                              .where('type', isEqualTo: widget.type)
-                              .orderBy('date', descending: true)
-                              .orderBy('time', descending: true)
-                              .snapshots(),
-                          builder: (context, snapshot) {
-                            if (snapshot.data == null ||
-                                snapshot.data!.docs.isEmpty) {
-                              return Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 20, vertical: 15),
-                                child: Text(
-                                  local.t("no_readings_found")!,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 14,
-                                    color: AppColors.grey,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              );
-                            }
-                            // Future.delayed(Duration.zero, () async {
-                            //   setState(() {
-                            //     lastReading =
-                            //         getLastReading(snapshot.data!.docs);
-                            //   });
-                            // });
-
+                      Builder(
+                        builder: (context) {
+                          final effectivePatientId = isUserDoctor
+                              ? (widget.patientId ?? '').trim()
+                              : measurementPatientId(userProvider.loginUser);
+                          if (effectivePatientId.isEmpty) {
                             return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 15),
+                              child: Text(
+                                local.t('link_code_error_patient_doc_missing') ??
+                                    'Profile error',
+                                style: GoogleFonts.inter(
+                                  fontSize: 14,
+                                  color: AppColors.error,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            );
+                          }
+                          return StreamBuilder<
+                              QuerySnapshot<Map<String, dynamic>>>(
+                            stream: FirebaseFirestore.instance
+                                .collection('measurements')
+                                .where('patientId',
+                                    isEqualTo: effectivePatientId)
+                                .where('type', isEqualTo: widget.type)
+                                .limit(200)
+                                .snapshots(),
+                            builder: (context, snapshot) {
+                              if (snapshot.hasError) {
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 20, vertical: 15),
+                                  child: Text(
+                                    '${snapshot.error}',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      color: AppColors.error,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                );
+                              }
+                              if (snapshot.connectionState ==
+                                      ConnectionState.waiting &&
+                                  !snapshot.hasData) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 32),
+                                  child: Center(
+                                      child: CircularProgressIndicator()),
+                                );
+                              }
+                              if (!snapshot.hasData ||
+                                  snapshot.data!.docs.isEmpty) {
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 20, vertical: 15),
+                                  child: Text(
+                                    local.t("no_readings_found")!,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 14,
+                                      color: AppColors.grey,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                );
+                              }
+
+                              final docs = snapshot.data!.docs.toList()
+                                ..sort(_compareMeasurementHistoryDocs);
+
+                              return Padding(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 15, vertical: 10),
                               child: ListView.builder(
                                 shrinkWrap: true,
                                 primary: false,
-                                itemCount: snapshot.data!.docs.length,
+                                itemCount: docs.length,
                                 itemBuilder: (context, index) {
-                                  DocumentSnapshot measurement =
-                                      snapshot.data!.docs[index];
+                                  final measurement = docs[index];
                                   final status = getVitalSignStatus(
                                       measurement['type'], measurement);
                                   return Container(
@@ -461,7 +499,10 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                 },
                               ),
                             );
-                          }),
+                            },
+                          );
+                        },
+                      ),
                     ]),
               ),
             ]),
@@ -550,4 +591,21 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
       return AppColors.statusCritical;
     }
   }
+}
+
+/// Plus récent en premier (timestamp si présent, sinon date + heure).
+int _compareMeasurementHistoryDocs(
+  QueryDocumentSnapshot<Map<String, dynamic>> a,
+  QueryDocumentSnapshot<Map<String, dynamic>> b,
+) {
+  final ma = a.data();
+  final mb = b.data();
+  final ta = ma['timestamp'];
+  final tb = mb['timestamp'];
+  if (ta is Timestamp && tb is Timestamp) {
+    return tb.compareTo(ta);
+  }
+  final sa = '${ma['date'] ?? ''} ${ma['time'] ?? ''}'.trim();
+  final sb = '${mb['date'] ?? ''} ${mb['time'] ?? ''}'.trim();
+  return sb.compareTo(sa);
 }

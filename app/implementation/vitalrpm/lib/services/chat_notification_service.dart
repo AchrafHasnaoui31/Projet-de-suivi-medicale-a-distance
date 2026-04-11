@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:smarthealth/app_notifications.dart';
+import 'package:smarthealth/services/notification_preferences.dart';
 
 const String _channelId = 'smarthealth_chat';
 const String _channelName = 'Messages';
@@ -81,6 +82,8 @@ class ChatNotificationService {
     String messageDocId,
     String content,
   ) async {
+    if (!await NotificationPreferences.chatMessagesEnabled()) return;
+
     final android = AndroidNotificationDetails(
       _channelId,
       _channelName,

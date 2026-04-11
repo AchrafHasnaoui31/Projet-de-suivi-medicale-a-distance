@@ -9,6 +9,7 @@ import 'package:smarthealth/providers/user_provider.dart';
 import 'package:intl/intl.dart';
 import 'package:smarthealth/widgets/loading_overlay.dart';
 import 'package:smarthealth/utils/app_navigation.dart';
+import 'package:smarthealth/utils/measurement_patient_id.dart';
 
 class ViewAssessmentsScreen extends StatefulWidget {
   const ViewAssessmentsScreen(
@@ -70,14 +71,12 @@ class _ViewAssessmentsScreenState extends State<ViewAssessmentsScreen> {
     final assessment = widget.assessment;
     final lastMeasurements = <Map<String, dynamic>>[];
     for (int index = 0; index < assessment['vital_docs'].length; index++) {
+      final pid = isUserDoctor
+          ? widget.patientId
+          : measurementPatientId(userProvider.loginUser);
       final snapshot = await measurementsRef
-          .where('patientId',
-              isEqualTo: isUserDoctor
-                  ? widget.patientId
-                  : userProvider.loginUser.documentId)
+          .where('patientId', isEqualTo: pid)
           .where('docId', isEqualTo: assessment['vital_docs'][index])
-          .orderBy('date', descending: true)
-          .orderBy('time', descending: true)
           .limit(1)
           .get();
       if (snapshot.docs.isNotEmpty) {

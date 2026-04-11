@@ -8,6 +8,7 @@ import 'package:smarthealth/const/color_const.dart';
 import 'package:smarthealth/const/measurement_types.dart';
 import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/patient/assessments/view_assessment_screen.dart';
+import 'package:smarthealth/screens/doctor/patient_medical_folder_screen.dart';
 import 'package:smarthealth/screens/patient/measurement/measurement_history_screen.dart';
 import 'package:smarthealth/widgets/bottom_navbar_widget.dart';
 import 'package:smarthealth/widgets/loading_overlay.dart';
@@ -47,6 +48,16 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
     final d = widget.patient['docId']?.toString().trim();
     if (d != null && d.isNotEmpty) return d;
     return widget.patient.id;
+  }
+
+  String _patientField(String key) =>
+      widget.patient[key]?.toString().trim() ?? '';
+
+  String get _patientDisplayName {
+    final fn = _patientField('firstName');
+    final ln = _patientField('lastName');
+    final combined = '$fn $ln'.trim();
+    return combined.isEmpty ? '—' : combined;
   }
 
   @override
@@ -233,9 +244,7 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                           ),
                         ),
                         Text(
-                          widget.patient['firstName'] +
-                              " " +
-                              widget.patient['lastName'],
+                          _patientDisplayName,
                           style: GoogleFonts.inter(
                             color: Colors.white,
                             fontSize: 20,
@@ -249,16 +258,16 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                       children: [
                         GestureDetector(
                           onTap: () {
-                            final uid = widget.patient['userId'] as String?;
-                            if (uid == null || uid.isEmpty) return;
+                            final uid = _patientField('userId');
+                            if (uid.isEmpty) return;
                             Navigator.push(
                               context,
                               CupertinoPageRoute(
                                 builder: (context) => ChatScreen(
                                   receiverId: uid,
-                                  receiverName:
-                                      '${widget.patient['firstName'] ?? ''} ${widget.patient['lastName'] ?? ''}'
-                                          .trim(),
+                                  receiverName: _patientDisplayName == '—'
+                                      ? ''
+                                      : _patientDisplayName,
                                 ),
                               ),
                             );
@@ -325,6 +334,121 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 20),
+                    Builder(
+                      builder: (context) {
+                        final en = _patientField('emergencyContactName');
+                        final ep = _patientField('emergencyContactPhone');
+                        if (en.isEmpty && ep.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.blue.withOpacity(0.08),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.blue.withOpacity(0.22),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  local.t('doctor_view_emergency_contact') ??
+                                      'Emergency contact',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.darkBlue,
+                                  ),
+                                ),
+                                if (en.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    en,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 16,
+                                      color: AppColors.textBlack,
+                                    ),
+                                  ),
+                                ],
+                                if (ep.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    ep,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 15,
+                                      color: AppColors.textBlack
+                                          .withOpacity(0.85),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                      child: Material(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        child: ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: AppColors.border),
+                          ),
+                          leading: Icon(
+                            Icons.folder_shared_outlined,
+                            color: AppColors.primary,
+                          ),
+                          title: Text(
+                            local.t('medical_folder_title') ?? 'Medical folder',
+                            style: GoogleFonts.inter(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textBlack,
+                            ),
+                          ),
+                          subtitle: Text(
+                            userProvider.loginUser.userType
+                                        .trim()
+                                        .toLowerCase() ==
+                                    'doctor'
+                                ? (local.t('medical_folder_doctor_hint') ??
+                                    'Add or open shared files')
+                                : (local.t('medical_folder_view_hint') ??
+                                    'Open shared files'),
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              color: AppColors.grey,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () {
+                            final isDoctor = userProvider
+                                    .loginUser.userType
+                                    .trim()
+                                    .toLowerCase() ==
+                                'doctor';
+                            Navigator.push(
+                              context,
+                              CupertinoPageRoute(
+                                builder: (_) => PatientMedicalFolderScreen(
+                                  patientQueryId: _patientIdForQueries,
+                                  patientFirestoreDocId: widget.patient.id,
+                                  allowUpload: isDoctor,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.center,

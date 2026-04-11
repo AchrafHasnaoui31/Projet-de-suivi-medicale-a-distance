@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
+import 'package:smarthealth/const/app_styles.dart';
 import 'package:smarthealth/const/color_const.dart';
 import 'package:smarthealth/models/user_model.dart';
 import 'package:smarthealth/providers/user_provider.dart';
@@ -149,7 +150,7 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
 
   Widget _tabIcon(int index, bool isActive, int unread) {
     final icon = iconList[index];
-    final color = isActive ? AppColors.darkBlue : AppColors.grey;
+    final color = isActive ? AppColors.primary : AppColors.textTertiary;
     final showDot = index == _messagesTabIndex && unread > 0;
 
     return SizedBox(
@@ -197,38 +198,61 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
   @override
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    return Container(
-      color: Colors.white,
-      child: StreamBuilder<int>(
-        stream: uid.isEmpty
-            ? Stream.value(0)
-            : MessagingService.getUnreadMessageCount(uid),
-        initialData: 0,
-        builder: (context, snapshot) {
-          final unread = snapshot.data ?? 0;
-          return AnimatedBottomNavigationBar.builder(
-            elevation: 10,
-            backgroundColor: Colors.white,
-            splashColor: AppColors.blue.withValues(alpha: 0.25),
-            itemCount: iconList.length,
-            tabBuilder: (index, isActive) =>
-                _tabIcon(index, isActive, unread),
-            activeIndex: widget.currentPage!,
-            gapLocation: GapLocation.none,
-            notchSmoothness: NotchSmoothness.softEdge,
-            onTap: (index) {
-              setState(() {
-                if (widget.currentPage != null) {
-                  if (loginUser.userType.trim().toLowerCase() == 'doctor') {
-                    _navigateDoctor(index);
-                  } else {
-                    _navigatePatient(index);
-                  }
-                }
-              });
-            },
-          );
-        },
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Material(
+        color: Colors.transparent,
+        elevation: 0,
+        child: StreamBuilder<int>(
+          stream: uid.isEmpty
+              ? Stream.value(0)
+              : MessagingService.getUnreadMessageCount(uid),
+          initialData: 0,
+          builder: (context, snapshot) {
+            final unread = snapshot.data ?? 0;
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: AppColors.border.withValues(alpha: 0.75),
+                ),
+                boxShadow: AppStyles.cardShadow,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: AnimatedBottomNavigationBar.builder(
+                  elevation: 0,
+                  backgroundColor: AppColors.surface,
+                  splashColor: AppColors.primary.withValues(alpha: 0.12),
+                  shadow: const Shadow(
+                    color: Colors.transparent,
+                    blurRadius: 0,
+                    offset: Offset.zero,
+                  ),
+                  itemCount: iconList.length,
+                  tabBuilder: (index, isActive) =>
+                      _tabIcon(index, isActive, unread),
+                  activeIndex: widget.currentPage!,
+                  gapLocation: GapLocation.none,
+                  notchSmoothness: NotchSmoothness.softEdge,
+                  onTap: (index) {
+                    setState(() {
+                      if (widget.currentPage != null) {
+                        if (loginUser.userType.trim().toLowerCase() ==
+                            'doctor') {
+                          _navigateDoctor(index);
+                        } else {
+                          _navigatePatient(index);
+                        }
+                      }
+                    });
+                  },
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -253,7 +277,7 @@ class _CustomFloatingActionButtonState
   @override
   Widget build(BuildContext context) {
     return FloatingActionButton(
-      backgroundColor: AppColors.blue,
+      backgroundColor: AppColors.primary,
       onPressed: (() => {
             Navigator.push(
               context,
