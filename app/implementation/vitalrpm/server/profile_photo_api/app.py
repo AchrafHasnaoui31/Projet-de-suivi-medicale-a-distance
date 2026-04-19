@@ -7,6 +7,13 @@ Profile photo:
 Medical folder (doctor only, patient must be linked via usermaster.doctor):
   POST /api/medical-files  (multipart file + form: patient_firestore_doc_id, patient_query_id)
 
+Emergency health alert (patient or linked doctor, Firebase Bearer token):
+  POST /api/emergency-health-alert  (JSON: patientAuthUid, to, subject, patientName,
+  optional patientEmail, optional patientAge, issueTitle, issueDetail, resolution)
+
+  SMTP env (required to send mail): SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASSWORD,
+  SMTP_FROM, SMTP_USE_TLS (default true). For port 465 set SMTP_USE_TLS=false and SMTP_SSL=true.
+
 Environment:
   GOOGLE_APPLICATION_CREDENTIALS, PUBLIC_BASE, UPLOAD_DIR, MEDICAL_UPLOAD_DIR, MAX_UPLOAD_MB
 """
@@ -14,7 +21,11 @@ Environment:
 from __future__ import annotations
 
 import os
+import re
+import smtplib
+import ssl
 import uuid
+from email.mime.text import MIMEText
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -116,6 +127,144 @@ def _verify_doctor_patient(doctor_public_id: str, patient_firestore_id: str) -> 
 
 @app.get("/api/health")
 def health():
+    return jsonify({"ok": True})
+
+
+def _user_by_uid(uid: str) -> dict | None:
+    if not uid:
+        return None
+    for doc in _db.collection("usermaster").where("userId", "==", uid).limit(1).stream():
+        return doc.to_dict() or {}
+    return None
+
+
+def _can_send_emergency_alert(caller_uid: str, patient_uid: str, to_email: str) -> bool:
+    """Caller must be the patient, or their linked doctor; `to` must match patient emergency email."""
+    to_norm = (to_email or "").strip().lower()
+    if not caller_uid or not patient_uid or not to_norm:
+        return False
+    patient = _user_by_uid(patient_uid)
+    if not patient:
+        return False
+    if str(patient.get("usertype", "")).strip().lower() != "patient":
+        return False
+    em = str(patient.get("emergencyContactEmail", "")).strip().lower()
+    if not em or em != to_norm:
+        return False
+    if caller_uid == patient_uid:
+        return True
+    caller = _user_by_uid(caller_uid)
+    if not caller:
+        return False
+    if str(caller.get("usertype", "")).strip().lower() != "doctor":
+        return False
+    doc_pub = str(caller.get("doctorId", "")).strip()
+    if not doc_pub or doc_pub == "N/A":
+        return False
+    pat_doctor = str(patient.get("doctor", "")).strip()
+    return bool(pat_doctor) and pat_doctor == doc_pub
+
+
+def _send_email_smtp(to_addr: str, subject: str, body: str) -> None:
+    host = os.environ.get("SMTP_HOST", "").strip()
+    if not host:
+        raise RuntimeError("SMTP_HOST is not set")
+
+    port = int(os.environ.get("SMTP_PORT", "587"))
+    user = os.environ.get("SMTP_USER", "").strip()
+    password = os.environ.get("SMTP_PASSWORD", "")
+    from_addr = os.environ.get("SMTP_FROM", user).strip()
+    if not from_addr:
+        raise RuntimeError("SMTP_FROM or SMTP_USER must be set")
+
+    use_tls = os.environ.get("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes")
+    use_ssl = os.environ.get("SMTP_SSL", "false").lower() in ("1", "true", "yes")
+
+    msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"] = subject
+    msg["From"] = from_addr
+    msg["To"] = to_addr
+
+    if use_ssl:
+        context = ssl.create_default_context()
+        with smtplib.SMTP_SSL(host, port, context=context) as server:
+            if user:
+                server.login(user, password)
+            server.sendmail(from_addr, [to_addr], msg.as_string())
+        return
+
+    with smtplib.SMTP(host, port) as server:
+        if use_tls:
+            context = ssl.create_default_context()
+            server.starttls(context=context)
+        if user:
+            server.login(user, password)
+        server.sendmail(from_addr, [to_addr], msg.as_string())
+
+
+@app.post("/api/emergency-health-alert")
+def emergency_health_alert():
+    """
+    JSON body: patientAuthUid, to, subject, patientName, patientEmail (optional),
+    patientAge (optional), issueTitle, issueDetail, resolution
+    """
+    uid = _bearer_uid()
+    if uid is None:
+        return jsonify({"error": "invalid_token"}), 401
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "expected_json"}), 400
+
+    patient_uid = str(data.get("patientAuthUid", "")).strip()
+    to_addr = str(data.get("to", "")).strip()
+    subject = str(data.get("subject", "")).strip() or "Health alert"
+    patient_name = str(data.get("patientName", "")).strip() or "Patient"
+    patient_account_email = str(data.get("patientEmail", "")).strip()
+    patient_age = data.get("patientAge")
+    issue_title = str(data.get("issueTitle", "")).strip()
+    issue_detail = str(data.get("issueDetail", "")).strip()
+    resolution = str(data.get("resolution", "")).strip()
+
+    if not patient_uid or not to_addr:
+        return jsonify({"error": "missing_patient_or_to"}), 400
+
+    if not _can_send_emergency_alert(uid, patient_uid, to_addr):
+        return jsonify({"error": "forbidden"}), 403
+
+    # Light sanity check on email shape
+    if not re.match(r"^[\w.\-+]+@[\w.-]+\.[a-z]{2,}$", to_addr, re.I):
+        return jsonify({"error": "invalid_to"}), 400
+
+    age_line = ""
+    if patient_age is not None:
+        try:
+            age_line = f"Age: {int(patient_age)}\n"
+        except (TypeError, ValueError):
+            age_line = f"Age: {patient_age}\n"
+    email_line = (
+        f"Patient account email: {patient_account_email}\n"
+        if patient_account_email
+        else ""
+    )
+
+    body = (
+        f"Health alert — SmartHealth\n\n"
+        f"Patient: {patient_name}\n"
+        f"{age_line}"
+        f"{email_line}"
+        f"Resolution: {resolution}\n\n"
+        f"Issue: {issue_title}\n\n"
+        f"Clinical summary:\n{issue_detail}\n"
+    )
+
+    try:
+        _send_email_smtp(to_addr, subject, body)
+    except RuntimeError as e:
+        return jsonify({"error": "smtp_config", "detail": str(e)}), 503
+    except OSError as e:
+        return jsonify({"error": "smtp_send_failed", "detail": str(e)}), 502
+
     return jsonify({"ok": True})
 
 

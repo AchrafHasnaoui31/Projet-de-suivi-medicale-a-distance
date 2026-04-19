@@ -8,15 +8,25 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:smarthealth/app_localizations.dart';
 import 'package:smarthealth/firebase_options.dart';
+import 'package:smarthealth/initial_locale.dart';
 import 'package:smarthealth/theme/app_theme.dart';
 import 'package:smarthealth/providers/common_provider.dart';
 import 'package:smarthealth/providers/user_provider.dart';
+import 'package:smarthealth/services/app_issue_notification_service.dart';
 import 'package:smarthealth/services/chat_notification_service.dart';
+import 'package:smarthealth/services/doctor_health_issue_alert_service.dart';
 import 'package:smarthealth/services/doctor_link_alert_service.dart';
+import 'package:smarthealth/services/wearable_session_service.dart';
 import 'package:smarthealth/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  Locale initialLocale;
+  try {
+    initialLocale = await InitialLocale.resolve();
+  } catch (_) {
+    initialLocale = const Locale('en', 'US');
+  }
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
@@ -33,12 +43,16 @@ void main() async {
   try {
     await ChatNotificationService.instance.init();
     await DoctorLinkAlertService.instance.ensureChannel();
+    await DoctorHealthIssueAlertService.instance.ensureChannel();
+    await AppIssueNotificationService.instance.ensureChannel();
   } catch (_) {}
-  runApp(const MyApp());
+  runApp(MyApp(initialLocale: initialLocale));
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({Key? key}) : super(key: key);
+  const MyApp({required this.initialLocale, Key? key}) : super(key: key);
+
+  final Locale initialLocale;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -57,10 +71,12 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   static StreamSubscription<User?>? user;
 
-  Locale? _locale;
+  late Locale _locale;
 
   @override
   void initState() {
+    super.initState();
+    _locale = widget.initialLocale;
     // FirebaseAuth requires Firebase.initializeApp() to have succeeded.
     // If Firebase init fails, we still want the app to open (login screen).
     try {
@@ -83,7 +99,6 @@ class _MyAppState extends State<MyApp> {
         print('FirebaseAuth init failed: $e');
       }
     }
-    super.initState();
   }
 
   void setLocale(Locale locale) {
@@ -102,6 +117,7 @@ class _MyAppState extends State<MyApp> {
       providers: [
         ChangeNotifierProvider(create: (_) => CommonProvider()),
         ChangeNotifierProvider(create: (_) => UserProvider()),
+        ChangeNotifierProvider(create: (_) => WearableSessionService()),
       ],
       child: MaterialApp(
         title: 'SmartHealth',
@@ -120,6 +136,7 @@ class _MyAppState extends State<MyApp> {
           GlobalCupertinoLocalizations.delegate,
         ],
         localeResolutionCallback: (deviceLocale, supportedLocales) {
+          // Prefer explicit [locale]; this runs when [locale] is null only.
           if (deviceLocale == null) {
             return supportedLocales.first;
           }

@@ -8,8 +8,10 @@ import 'package:smarthealth/const/app_styles.dart';
 import 'package:smarthealth/const/color_const.dart';
 import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/appointments/appointments_screen.dart';
+import 'package:smarthealth/screens/doctor/doctor_health_issue_approvals_screen.dart';
 import 'package:smarthealth/screens/doctor/doctor_link_code_screen.dart';
 import 'package:smarthealth/screens/doctor/view_patient_details.dart';
+import 'package:smarthealth/services/health_issue_workflow_service.dart';
 import 'package:smarthealth/widgets/bottom_navbar_widget.dart';
 import 'package:smarthealth/widgets/profile_avatar.dart';
 
@@ -91,7 +93,20 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
         backgroundColor: AppColors.scaffoldBackground,
         bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 0),
         body: SafeArea(
-          child: Column(
+          child: Builder(
+            builder: (context) {
+              final raw =
+                  (userProvider.loginUser.doctorId ?? '').trim();
+              final doctorPub =
+                  (raw.isEmpty || raw == 'N/A') ? '' : raw;
+              return StreamBuilder<
+                  List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
+                stream: HealthIssueWorkflowService.pendingListStreamForDoctor(
+                  doctorPub,
+                ),
+                builder: (context, pendSnap) {
+                  final pendingN = pendSnap.data?.length ?? 0;
+                  return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
@@ -134,7 +149,7 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              local.t('patient_list')!,
+                              local.t('doctor_home_practice_subtitle'),
                               style: AppStyles.bodySmall.copyWith(
                                 color: AppColors.textWhite
                                     .withValues(alpha: 0.85),
@@ -162,12 +177,52 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      local.t('doctor_home_quick_actions') ?? 'Quick actions',
-                      style: AppStyles.heading4.copyWith(
-                        color: AppColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            local.t('doctor_home_quick_actions'),
+                            style: AppStyles.heading4.copyWith(
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    if (pendingN > 0) ...[
+                      const SizedBox(height: 10),
+                      Material(
+                        color: AppColors.error.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.priority_high_rounded,
+                                color: AppColors.error,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  local
+                                      .t('doctor_home_pending_banner')
+                                      .replaceAll('{n}', '$pendingN'),
+                                  style: AppStyles.bodyMedium.copyWith(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     Material(
                       color: AppColors.surface,
@@ -229,6 +284,73 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
                             context,
                             MaterialPageRoute(
                               builder: (_) => const DoctorLinkCodeScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Material(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      elevation: 0,
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: AppColors.border),
+                        ),
+                        leading: Icon(
+                          Icons.health_and_safety_outlined,
+                          color: AppColors.primary,
+                        ),
+                        title: Text(
+                          local.t('doctor_health_issues_tile') ??
+                              'Pending health issues',
+                          style: AppStyles.bodyLarge.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          local.t('doctor_health_issues_tile_sub') ?? '',
+                          style: AppStyles.bodySmall.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (pendingN > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.error,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    '$pendingN',
+                                    style: AppStyles.bodySmall.copyWith(
+                                      color: AppColors.textWhite,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            const Icon(Icons.chevron_right_rounded),
+                          ],
+                        ),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const DoctorHealthIssueApprovalsScreen(),
                             ),
                           );
                         },
@@ -348,7 +470,14 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
                     final countLabel =
                         '${filtered.length} · ${local.t('doctor_patients_count') ?? local.t('patient_list')}';
 
-                    return ListView(
+                    return RefreshIndicator(
+                      color: AppColors.primary,
+                      onRefresh: () async {
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 350),
+                        );
+                      },
+                      child: ListView(
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
                       children: [
                         Padding(
@@ -463,11 +592,16 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
                           );
                         }),
                       ],
+                      ),
                     );
                   },
                 ),
               ),
             ],
+                  );
+                },
+              );
+            },
           ),
         ),
       ),

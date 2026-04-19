@@ -11,6 +11,20 @@ import 'package:smarthealth/environment.dart';
 import 'package:smarthealth/models/user_model.dart';
 import 'package:uuid/uuid.dart';
 
+int? _parseFirestoreInt(dynamic v) {
+  if (v == null) return null;
+  if (v is int) return v;
+  if (v is double) return v.round();
+  return int.tryParse(v.toString().trim());
+}
+
+double? _parseFirestoreDouble(dynamic v) {
+  if (v == null) return null;
+  if (v is double) return v;
+  if (v is int) return v.toDouble();
+  return double.tryParse(v.toString().trim().replaceAll(',', '.'));
+}
+
 class UserProvider extends ChangeNotifier {
   late UserModel loginUser;
   late final FirebaseAuth firebaseAuth;
@@ -25,6 +39,7 @@ class UserProvider extends ChangeNotifier {
     String userType, {
     String emergencyContactName = '',
     String emergencyContactPhone = '',
+    String emergencyContactEmail = '',
     String doctorSerialNumber = '',
     String doctorSpecialty = '',
   }) async {
@@ -45,6 +60,7 @@ class UserProvider extends ChangeNotifier {
     user.userType = userType;
     user.emergencyContactName = emergencyContactName;
     user.emergencyContactPhone = emergencyContactPhone;
+    user.emergencyContactEmail = emergencyContactEmail;
     user.doctorSerialNumber = doctorSerialNumber;
     user.doctorSpecialty = doctorSpecialty;
     final isDoctor = userType.trim().toLowerCase() == 'doctor';
@@ -68,6 +84,7 @@ class UserProvider extends ChangeNotifier {
         'profilePhotoUrl': '',
         'emergencyContactName': isDoctor ? '' : emergencyContactName,
         'emergencyContactPhone': isDoctor ? '' : emergencyContactPhone,
+        'emergencyContactEmail': isDoctor ? '' : emergencyContactEmail,
         'doctorSerialNumber': isDoctor ? doctorSerialNumber : '',
         'doctorSpecialty': isDoctor ? doctorSpecialty : '',
       });
@@ -163,8 +180,17 @@ class UserProvider extends ChangeNotifier {
     required String documentId,
     String? emergencyContactName,
     String? emergencyContactPhone,
+    String? emergencyContactEmail,
     String? doctorSerialNumber,
     String? doctorSpecialty,
+    String? firstName,
+    String? lastName,
+    String? mobileNo,
+    String? country,
+    String? address,
+    String? ageInput,
+    String? weightKgInput,
+    String? heightCmInput,
   }) async {
     final map = <String, dynamic>{
       'lastUpdated': FieldValue.serverTimestamp(),
@@ -175,11 +201,68 @@ class UserProvider extends ChangeNotifier {
     if (emergencyContactPhone != null) {
       map['emergencyContactPhone'] = emergencyContactPhone;
     }
+    if (emergencyContactEmail != null) {
+      map['emergencyContactEmail'] = emergencyContactEmail;
+    }
     if (doctorSerialNumber != null) {
       map['doctorSerialNumber'] = doctorSerialNumber;
     }
     if (doctorSpecialty != null) {
       map['doctorSpecialty'] = doctorSpecialty;
+    }
+    if (firstName != null) {
+      map['firstName'] = firstName;
+    }
+    if (lastName != null) {
+      map['lastName'] = lastName;
+    }
+    if (mobileNo != null) {
+      map['mobileNo'] = mobileNo;
+    }
+    if (country != null) {
+      map['country'] = country;
+    }
+    if (address != null) {
+      map['address'] = address;
+    }
+    if (ageInput != null) {
+      final t = ageInput.trim();
+      if (t.isEmpty) {
+        map['age'] = FieldValue.delete();
+      } else {
+        final v = int.tryParse(t);
+        if (v == null) {
+          throw Exception('Invalid age: use a whole number.');
+        }
+        if (v < 0 || v > 130) {
+          throw Exception('Age must be between 0 and 130.');
+        }
+        map['age'] = v;
+      }
+    }
+    if (weightKgInput != null) {
+      final t = weightKgInput.trim();
+      if (t.isEmpty) {
+        map['weightKg'] = FieldValue.delete();
+      } else {
+        final v = double.tryParse(t.replaceAll(',', '.'));
+        if (v == null || v <= 0 || v > 500) {
+          throw Exception('Weight must be a number between 0 and 500 kg.');
+        }
+        map['weightKg'] = v;
+      }
+    }
+    if (heightCmInput != null) {
+      final t = heightCmInput.trim();
+      if (t.isEmpty) {
+        map['heightCm'] = FieldValue.delete();
+      } else {
+        final v = double.tryParse(t.replaceAll(',', '.'));
+        if (v == null || v <= 0 || v > 300) {
+          throw Exception('Height must be a number between 0 and 300 cm.');
+        }
+        map['heightCm'] = v;
+      }
     }
     await FirebaseFirestore.instance
         .collection('usermaster')
@@ -193,11 +276,43 @@ class UserProvider extends ChangeNotifier {
       if (emergencyContactPhone != null) {
         loginUser.emergencyContactPhone = emergencyContactPhone;
       }
+      if (emergencyContactEmail != null) {
+        loginUser.emergencyContactEmail = emergencyContactEmail;
+      }
       if (doctorSerialNumber != null) {
         loginUser.doctorSerialNumber = doctorSerialNumber;
       }
       if (doctorSpecialty != null) {
         loginUser.doctorSpecialty = doctorSpecialty;
+      }
+      if (firstName != null) {
+        loginUser.firstName = firstName;
+      }
+      if (lastName != null) {
+        loginUser.lastName = lastName;
+      }
+      if (mobileNo != null) {
+        loginUser.mobileNo = mobileNo;
+      }
+      if (country != null) {
+        loginUser.country = country;
+      }
+      if (address != null) {
+        loginUser.address = address;
+      }
+      if (ageInput != null) {
+        final t = ageInput.trim();
+        loginUser.age = t.isEmpty ? null : int.tryParse(t);
+      }
+      if (weightKgInput != null) {
+        final t = weightKgInput.trim();
+        loginUser.weightKg =
+            t.isEmpty ? null : double.tryParse(t.replaceAll(',', '.'));
+      }
+      if (heightCmInput != null) {
+        final t = heightCmInput.trim();
+        loginUser.heightCm =
+            t.isEmpty ? null : double.tryParse(t.replaceAll(',', '.'));
       }
       notifyListeners();
     }
@@ -258,8 +373,13 @@ class UserProvider extends ChangeNotifier {
         data?['emergencyContactName']?.toString() ?? '';
     user.emergencyContactPhone =
         data?['emergencyContactPhone']?.toString() ?? '';
+    user.emergencyContactEmail =
+        data?['emergencyContactEmail']?.toString() ?? '';
     user.doctorSerialNumber = data?['doctorSerialNumber']?.toString() ?? '';
     user.doctorSpecialty = data?['doctorSpecialty']?.toString() ?? '';
+    user.age = _parseFirestoreInt(data?['age']);
+    user.weightKg = _parseFirestoreDouble(data?['weightKg']);
+    user.heightCm = _parseFirestoreDouble(data?['heightCm']);
     print('Loaded user with userType: "${user.userType}"');
     print('User type trim: "${user.userType.trim()}"');
     print('User type lower: "${user.userType.toLowerCase()}"');

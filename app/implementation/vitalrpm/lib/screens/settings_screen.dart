@@ -20,7 +20,9 @@ import 'package:smarthealth/screens/settings/notification_settings_screen.dart';
 import 'package:smarthealth/widgets/bottom_navbar_widget.dart';
 import 'package:smarthealth/widgets/loading_overlay.dart';
 import 'package:smarthealth/services/chat_notification_service.dart';
+import 'package:smarthealth/services/doctor_health_issue_alert_service.dart';
 import 'package:smarthealth/services/doctor_link_alert_service.dart';
+import 'package:smarthealth/services/wearable_session_service.dart';
 import 'package:smarthealth/utils/app_navigation.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -31,9 +33,14 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  /// Uniform vertical gap between profile, each settings row, and logout.
+  static const double _settingsItemGap = 16;
+
   late UserProvider userProvider;
   late UserModel loginUser;
   late AppLocalizations local;
+
+  Widget _settingsGap() => const SizedBox(height: _settingsItemGap);
 
   @override
   void initState() {
@@ -54,7 +61,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
       child: Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 3),
+      bottomNavigationBar: CustomBottomNavigationBar(
+        currentPage:
+            loginUser.userType.trim().toLowerCase() == 'doctor' ? 3 : 4,
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -178,8 +188,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ],
                       ),
                     ),
-                    
-                    const SizedBox(height: 24),
+                    _settingsGap(),
                     _buildSettingsOption(
                       icon: Icons.person_outline_rounded,
                       title: local.t('settings_edit_profile_title') ??
@@ -205,39 +214,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         }
                       },
                     ),
-                    if (DoctorLinkCodeService.patientNeedsDoctorLink(loginUser))
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: _buildSettingsOption(
-                          icon: Icons.link_rounded,
-                          title: local.t('patient_enter_doctor_code_title') ??
-                              'Doctor code',
-                          subtitle: local.t('patient_link_doctor_banner_cta') ??
-                              '',
-                          onTap: () async {
-                            final linked = await Navigator.push<bool>(
-                              context,
-                              CupertinoPageRoute(
-                                builder: (_) => const EnterDoctorCodeScreen(
-                                  bottomNavIndex: 3,
-                                ),
+                    if (DoctorLinkCodeService.patientNeedsDoctorLink(
+                        loginUser)) ...[
+                      _settingsGap(),
+                      _buildSettingsOption(
+                        icon: Icons.link_rounded,
+                        title: local.t('patient_enter_doctor_code_title') ??
+                            'Doctor code',
+                        subtitle: local.t('patient_link_doctor_banner_cta') ??
+                            '',
+                        onTap: () async {
+                          final linked = await Navigator.push<bool>(
+                            context,
+                            CupertinoPageRoute(
+                              builder: (_) => EnterDoctorCodeScreen(
+                                bottomNavIndex:
+                                    loginUser.userType.trim().toLowerCase() ==
+                                            'doctor'
+                                        ? 3
+                                        : 4,
                               ),
-                            );
-                            if (linked == true && mounted) {
-                              final uid =
-                                  FirebaseAuth.instance.currentUser?.uid ??
-                                      loginUser.userId;
-                              if (uid.isNotEmpty) {
-                                await userProvider.loadUser(uid);
-                              }
-                              setState(() {
-                                loginUser = userProvider.loginUser;
-                              });
+                            ),
+                          );
+                          if (linked == true && mounted) {
+                            final uid =
+                                FirebaseAuth.instance.currentUser?.uid ??
+                                    loginUser.userId;
+                            if (uid.isNotEmpty) {
+                              await userProvider.loadUser(uid);
                             }
-                          },
-                        ),
+                            setState(() {
+                              loginUser = userProvider.loginUser;
+                            });
+                          }
+                        },
                       ),
-                    // Settings Options
+                    ],
+                    _settingsGap(),
                     _buildSettingsOption(
                       icon: Icons.language,
                       title: local.t('settings_language_title') ?? 'Language',
@@ -252,7 +265,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                       },
                     ),
-                    
+                    _settingsGap(),
                     _buildSettingsOption(
                       icon: Icons.notifications_outlined,
                       title: local.t('settings_notifications_title') ??
@@ -269,7 +282,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                       },
                     ),
-                    
+                    _settingsGap(),
                     _buildSettingsOption(
                       icon: Icons.privacy_tip_outlined,
                       title: local.t('settings_privacy_title') ?? '',
@@ -283,7 +296,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                       },
                     ),
-                    
+                    _settingsGap(),
                     _buildSettingsOption(
                       icon: Icons.help_outline,
                       title: local.t('settings_help_title') ??
@@ -298,7 +311,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                       },
                     ),
-                    
+                    _settingsGap(),
                     _buildSettingsOption(
                       icon: Icons.info_outline,
                       title: local.t('settings_about_title') ?? '',
@@ -312,9 +325,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                       },
                     ),
-                    
-                    const SizedBox(height: 24),
-                    
+                    _settingsGap(),
                     // Logout Button
                     Container(
                       width: double.infinity,
@@ -342,8 +353,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         },
                       ),
                     ),
-                    
-                    const SizedBox(height: 24),
+                    _settingsGap(),
                   ],
                 ),
               ),
@@ -362,11 +372,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required VoidCallback onTap,
   }) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
       decoration: AppStyles.cardDecoration(
         boxShadow: AppStyles.cardShadow,
       ),
       child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        minVerticalPadding: 14,
         leading: Container(
           width: 48,
           height: 48,
@@ -446,10 +460,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                 LoadingOverlay.of(rootContext).show();
                 try {
+                  await rootContext.read<WearableSessionService>().stop();
                   // Wait for Firebase to finish signing out.
                   await userProvider.logout();
                   ChatNotificationService.instance.stopListening();
                   DoctorLinkAlertService.instance.stopListening();
+                  DoctorHealthIssueAlertService.instance.stopListening();
                 } finally {
                   LoadingOverlay.of(rootContext).hide();
                 }

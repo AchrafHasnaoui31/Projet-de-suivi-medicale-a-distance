@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
+import 'package:smarthealth/app_localizations.dart';
 import '../../services/messaging_service.dart';
 import '../../environment.dart';
 import '../../providers/user_provider.dart';
 import '../../const/color_const.dart';
 import '../../const/app_styles.dart';
 import '../../utils/app_navigation.dart';
+import '../../utils/open_doctor_chat.dart';
 import '../../widgets/bottom_navbar_widget.dart';
 import 'chat_screen.dart';
 
@@ -70,6 +72,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDoctor = context
+        .watch<UserProvider>()
+        .loginUser
+        .userType
+        .trim()
+        .toLowerCase() ==
+        'doctor';
+    final messagesTabIndex = isDoctor ? 2 : 3;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -78,7 +88,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       },
       child: Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 2),
+      bottomNavigationBar: CustomBottomNavigationBar(currentPage: messagesTabIndex),
       appBar: AppBar(
         backgroundColor: AppColors.primary,
         title: Text(
@@ -114,9 +124,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             (conversation) => conversation['userId'] != Environment.aiReceiverId,
           );
 
+          final isPatient =
+              userProvider.loginUser.userType.trim().toLowerCase() != 'doctor';
+
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (isPatient) ...[
+                _buildMessageDoctorTile(context),
+                const SizedBox(height: 12),
+              ],
               _buildAiQuickTile(
                 existingConversation: aiConversation.isNotEmpty
                     ? aiConversation.first
@@ -271,6 +288,77 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final t = name?.trim() ?? '';
     if (t.isEmpty) return '?';
     return t[0].toUpperCase();
+  }
+
+  Widget _buildMessageDoctorTile(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final hasDoctor = () {
+      final d = (userProvider.loginUser.doctor ?? '').trim();
+      return d.isNotEmpty && d != 'N/A';
+    }();
+
+    return Material(
+      color: AppColors.surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.primary.withValues(alpha: 0.35)),
+      ),
+      child: InkWell(
+        onTap: () => openChatWithAssignedDoctor(context, userProvider.loginUser),
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: AppColors.primaryGradient),
+                  borderRadius: BorderRadius.circular(26),
+                ),
+                child: Icon(
+                  Icons.medical_services_rounded,
+                  color: AppColors.textWhite,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      loc?.t('patient_home_chat_doctor') ?? 'Message my doctor',
+                      style: AppStyles.bodyLarge.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      hasDoctor
+                          ? (loc?.t('conversations_doctor_subtitle_linked') ??
+                              'Tap to open a secure chat with your care team')
+                          : (loc?.t('conversations_doctor_subtitle_unlinked') ??
+                              'Link your doctor in settings to start messaging'),
+                      style: AppStyles.bodySmall.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textTertiary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildAiQuickTile({Map<String, dynamic>? existingConversation}) {

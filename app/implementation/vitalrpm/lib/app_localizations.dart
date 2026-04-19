@@ -21,13 +21,26 @@ class AppLocalizations {
   }
 
   Future<bool> load() async {
-    // Load the language JSON file from the "lang" folder
-    String jsonString =
-        await rootBundle.loadString('lang/${locale.languageCode}.json');
-    Map<String, dynamic> jsonMap = json.decode(jsonString);
+    // English as base so missing keys in fr/ar still show a sensible string.
+    final String enRaw = await rootBundle.loadString('lang/en.json');
+    final Map<String, dynamic> enMap = json.decode(enRaw) as Map<String, dynamic>;
+    final Map<String, String> enFlat =
+        flattenTranslations(enMap) as Map<String, String>;
 
-    _localizedStrings = flattenTranslations(jsonMap) as Map<String, String>;
+    final String langCode = locale.languageCode;
+    if (langCode == 'en') {
+      _localizedStrings = Map<String, String>.from(enFlat);
+      return true;
+    }
 
+    final String localizedRaw =
+        await rootBundle.loadString('lang/$langCode.json');
+    final Map<String, dynamic> locMap =
+        json.decode(localizedRaw) as Map<String, dynamic>;
+    final Map<String, String> locFlat =
+        flattenTranslations(locMap) as Map<String, String>;
+
+    _localizedStrings = {...enFlat, ...locFlat};
     return true;
   }
 
@@ -45,15 +58,13 @@ class AppLocalizations {
     return translations;
   }
 
-  // This method will be called from every widget which needs a localized text
-  String? translate(String key) {
-    return _localizedStrings[key];
+  /// Resolved string for [key], falling back to the key itself if missing.
+  String translate(String key) {
+    return _localizedStrings[key] ?? key;
   }
 
-  // This method will be called from every widget which needs a localized text
-  String? t(String key) {
-    return _localizedStrings[key];
-  }
+  /// Same as [translate] (keeps call sites concise).
+  String t(String key) => translate(key);
 }
 
 class _AppLocalizationsDelegate
@@ -76,5 +87,5 @@ class _AppLocalizationsDelegate
   }
 
   @override
-  bool shouldReload(_AppLocalizationsDelegate old) => false;
+  bool shouldReload(_AppLocalizationsDelegate old) => true;
 }

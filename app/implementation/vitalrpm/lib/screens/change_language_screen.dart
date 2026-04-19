@@ -27,8 +27,8 @@ class ChangeLanguageScreenState extends State<ChangeLanguageScreen> {
   late AppLocalizations local;
   @override
   void initState() {
-    _selectedLanguage = context.read<CommonProvider>().selectedLanguage;
     super.initState();
+    _selectedLanguage = context.read<CommonProvider>().selectedLanguage;
   }
 
   Future<void> changeLanguage(Entity languageItem) async {

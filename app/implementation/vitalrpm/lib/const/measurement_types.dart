@@ -5,5 +5,9 @@ class MeasurementTypes {
     "Respiratory Rate",
     "Blood Oxygen Saturation",
     "Blood Pressure",
+    "Steps",
+    "Hydration",
+    "Active Calories",
+    "Battery Level",
   ];
 }

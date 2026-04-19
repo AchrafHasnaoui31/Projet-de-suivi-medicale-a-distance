@@ -32,6 +32,19 @@ class Environment {
     defaultValue: 'api/medical-files',
   );
 
+  /// When `true`, POST health alerts to [emergencyAlertEmailPath] (Bearer: Firebase ID token).
+  /// Default `true` so VPS SMTP is used without extra build flags; disable with
+  /// `--dart-define=EMERGENCY_EMAIL_ENABLED=false` if the API is not ready.
+  static const emergencyEmailEnabled = bool.fromEnvironment(
+    'EMERGENCY_EMAIL_ENABLED',
+    defaultValue: true,
+  );
+
+  static const emergencyAlertEmailPath = String.fromEnvironment(
+    'EMERGENCY_ALERT_EMAIL_PATH',
+    defaultValue: 'api/emergency-health-alert',
+  );
+
   /// Joins [host] and [path] into one URL (handles slashes).
   static String apiUrl(String path) {
     final base = host.trim();

@@ -37,6 +37,7 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
   bool _isImportingFromZepp = false;
   StreamSubscription<int>? _heartRateSub;
   dynamic _connectedBandDevice;
+  Future<void> Function()? _endMiBandRealtimeSession;
   
   @override
   void initState() {
@@ -51,8 +52,13 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
   @override
   void dispose() {
     _heartRateSub?.cancel();
+    final end = _endMiBandRealtimeSession;
+    _endMiBandRealtimeSession = null;
     final d = _connectedBandDevice;
-    if (d != null) {
+    _connectedBandDevice = null;
+    if (end != null) {
+      end().whenComplete(() => d?.disconnect());
+    } else if (d != null) {
       d.disconnect();
     }
     super.dispose();
@@ -212,17 +218,31 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
                             dropdownColor: AppColors.surface,
                             borderRadius: BorderRadius.circular(12),
                             isExpanded: true,
-                            items: MeasurementTypes.measurementTypes.map((String value) {
-                              return DropdownMenuItem<String>(
-                                value: value,
-                                child: Text(
-                                  value,
-                                  style: AppStyles.bodyMedium.copyWith(
-                                    color: AppColors.textPrimary,
+                            items: (() {
+                              const hiddenInMenu = {
+                                'Steps',
+                                'Battery Level',
+                                'Active Calories',
+                              };
+                              final visibleTypes = MeasurementTypes.measurementTypes
+                                  .where((t) => !hiddenInMenu.contains(t))
+                                  .toList();
+                              if (selectedMeasurementType != null &&
+                                  !visibleTypes.contains(selectedMeasurementType)) {
+                                visibleTypes.add(selectedMeasurementType!);
+                              }
+                              return visibleTypes.map((String value) {
+                                return DropdownMenuItem<String>(
+                                  value: value,
+                                  child: Text(
+                                    value,
+                                    style: AppStyles.bodyMedium.copyWith(
+                                      color: AppColors.textPrimary,
+                                    ),
                                   ),
-                                ),
-                              );
-                            }).toList(),
+                                );
+                              }).toList();
+                            })(),
                             onChanged: (String? newValue) {
                               print('Dropdown onChanged called with: $newValue');
                               if (newValue != 'Heart Rate' &&
@@ -558,6 +578,8 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
           ],
         );
       default:
+        final unit = _getUnitForType(type);
+        final unitSuffix = unit.isNotEmpty ? ' ($unit)' : '';
         return Container(
           decoration: BoxDecoration(
             color: AppColors.background,
@@ -566,8 +588,8 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
           ),
           child: LabelTextFieldWidget(
             controller: readingController,
-            label: "Measurement Reading",
-            hintText: "Enter measurement value",
+            label: "Measurement Reading$unitSuffix",
+            hintText: "Enter value$unitSuffix",
             textInputType: TextInputType.number,
           ),
         );
@@ -687,6 +709,7 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
     try {
       final streamConn = await MiBandService.connectAndStreamHeartRate();
       _connectedBandDevice = streamConn.device;
+      _endMiBandRealtimeSession = streamConn.endRealtimeSession;
       _heartRateSub?.cancel();
       _heartRateSub = streamConn.heartRateStream.listen((bpm) {
         if (!mounted) return;
@@ -759,6 +782,9 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
   Future<void> _stopLiveHeartRate() async {
     await _heartRateSub?.cancel();
     _heartRateSub = null;
+    final end = _endMiBandRealtimeSession;
+    _endMiBandRealtimeSession = null;
+    if (end != null) await end();
     final d = _connectedBandDevice;
     _connectedBandDevice = null;
     if (d != null) {
@@ -772,7 +798,7 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
   String _getUnitForType(String type) {
     switch (type) {
       case "Body Temperature":
-        return "°F";
+        return "°C";
       case "Heart Rate":
         return "bpm";
       case "Respiratory Rate":
@@ -781,6 +807,14 @@ class _AddMeasurementScreenState extends State<AddMeasurementScreen> {
         return "%";
       case "Blood Pressure":
         return "mmHg";
+      case "Steps":
+        return "steps";
+      case "Hydration":
+        return "ml";
+      case "Active Calories":
+        return "kcal";
+      case "Battery Level":
+        return "%";
       default:
         return "";
     }

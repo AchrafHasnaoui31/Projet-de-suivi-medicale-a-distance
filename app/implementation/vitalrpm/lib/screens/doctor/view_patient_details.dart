@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:smarthealth/app_localizations.dart';
+import 'package:smarthealth/const/app_styles.dart';
 import 'package:smarthealth/const/color_const.dart';
 import 'package:smarthealth/const/measurement_types.dart';
+import 'package:smarthealth/environment.dart';
+import 'package:smarthealth/services/emergency_contact_email_service.dart';
 import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/patient/assessments/view_assessment_screen.dart';
 import 'package:smarthealth/screens/doctor/patient_medical_folder_screen.dart';
@@ -27,6 +30,18 @@ class ViewPatientDetails extends StatefulWidget {
 }
 
 class _ViewPatientDetailsState extends State<ViewPatientDetails> {
+  /// Safe field map (avoids issues when snapshot has no data).
+  Map<String, dynamic> get _patientMap {
+    final v = widget.patient.data();
+    if (v is Map<String, dynamic>) return v;
+    if (v != null) {
+      try {
+        return Map<String, dynamic>.from(v as Map);
+      } catch (_) {}
+    }
+    return {};
+  }
+
   Future<void> _removeDoctorField(String userId) async {
     try {
       await FirebaseFirestore.instance
@@ -45,13 +60,13 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
 
   /// Même `patientId` que dans `measurements` (`docId` usermaster, sinon id du doc).
   String get _patientIdForQueries {
-    final d = widget.patient['docId']?.toString().trim();
+    final d = _patientMap['docId']?.toString().trim();
     if (d != null && d.isNotEmpty) return d;
     return widget.patient.id;
   }
 
   String _patientField(String key) =>
-      widget.patient[key]?.toString().trim() ?? '';
+      _patientMap[key]?.toString().trim() ?? '';
 
   String get _patientDisplayName {
     final fn = _patientField('firstName');
@@ -60,8 +75,25 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
     return combined.isEmpty ? '—' : combined;
   }
 
+  bool get _isDoctor =>
+      userProvider.loginUser.userType.trim().toLowerCase() == 'doctor';
+
+  String get _patientAuthUid => _patientField('userId');
+
+  String get _patientAccountEmail {
+    final a = _patientField('emailAddress');
+    if (a.isNotEmpty) return a;
+    return _patientField('email');
+  }
+
+  int? get _resolvedPatientAge {
+    final ageRaw = _patientMap['age'];
+    return int.tryParse(ageRaw?.toString() ?? '');
+  }
+
   @override
-  initState() {
+  void initState() {
+    super.initState();
     userProvider = context.read<UserProvider>();
     measurementList = List<Map<String, dynamic>>.generate(
       MeasurementTypes.measurementTypes.length,
@@ -70,10 +102,9 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
         'lastReading': 'Last Reading - N/A',
       },
     );
-    Future.delayed(const Duration(seconds: 0), () {
-      initialize();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) initialize();
     });
-    super.initState();
   }
 
   Future<void> initialize() async {
@@ -196,6 +227,160 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
     return '${duration.inDays} days';
   }
 
+  Future<void> _onDoctorEmergencyAlert(String emergencyToEmail) async {
+    if (!Environment.emergencyEmailEnabled) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(local.t('doctor_emergency_disabled')),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+      return;
+    }
+    final uid = _patientAuthUid.trim();
+    if (uid.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(local.t('patient_snackbar_load_error')),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    final titleCtrl = TextEditingController(
+      text: local.t('doctor_emergency_default_subject'),
+    );
+    final detailCtrl = TextEditingController();
+
+    (String, String)? pair;
+    try {
+      pair = await showDialog<(String, String)?>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) {
+          return AlertDialog(
+            title: Text(local.t('doctor_emergency_dialog_title')),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: titleCtrl,
+                    decoration: InputDecoration(
+                      labelText: local.t('doctor_emergency_field_subject'),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: detailCtrl,
+                    maxLines: 6,
+                    decoration: InputDecoration(
+                      labelText: local.t('doctor_emergency_field_message'),
+                      alignLabelWithHint: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    local.t('doctor_emergency_disclaimer'),
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      height: 1.35,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(local.t('cancel')),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.error,
+                  foregroundColor: AppColors.textWhite,
+                ),
+                onPressed: () {
+                  final d = detailCtrl.text.trim();
+                  if (d.length < 15) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(
+                        content: Text(local.t('doctor_emergency_validation')),
+                      ),
+                    );
+                    return;
+                  }
+                  Navigator.of(ctx).pop((
+                    titleCtrl.text.trim(),
+                    d,
+                  ));
+                },
+                child: Text(local.t('doctor_emergency_send')),
+              ),
+            ],
+          );
+        },
+      );
+    } finally {
+      titleCtrl.dispose();
+      detailCtrl.dispose();
+    }
+
+    if (pair == null || !mounted) return;
+    final issueTitle = pair.$1.isEmpty
+        ? local.t('doctor_emergency_default_subject')
+        : pair.$1;
+    final issueDetail = pair.$2;
+
+    final overlay = LoadingOverlay.of(context);
+    overlay.show();
+    try {
+      final dn = '${userProvider.loginUser.firstName} ${userProvider.loginUser.lastName}'
+          .trim();
+      final resolution =
+          'Doctor-initiated emergency notification${dn.isNotEmpty ? ' (Dr. $dn)' : ''}. '
+          'This message was sent from the SmartHealth clinician app. '
+          'For life-threatening emergencies, contact local emergency services immediately.';
+
+      final ok = await EmergencyContactEmailService.sendDoctorEmergencyAlert(
+        patientAuthUid: uid,
+        toEmail: emergencyToEmail.trim(),
+        patientDisplayName: _patientDisplayName == '—'
+            ? local.t('patient')
+            : _patientDisplayName,
+        patientAccountEmail: _patientAccountEmail,
+        patientAge: _resolvedPatientAge,
+        issueTitle: issueTitle,
+        issueDetail: issueDetail,
+        resolutionLabel: resolution,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? local.t('doctor_emergency_success')
+                : local.t('doctor_emergency_failed'),
+          ),
+          backgroundColor: ok ? AppColors.success : AppColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) overlay.hide();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     local = AppLocalizations.of(context)!;
@@ -215,107 +400,126 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
         child: Column(
           children: [
             Container(
-              decoration: BoxDecoration(color: AppColors.blue),
-              height: 100,
               width: screenWidth,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: AppColors.primaryGradient,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(24),
+                  bottomRight: Radius.circular(24),
+                ),
+                boxShadow: AppStyles.elevatedShadow,
+              ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: const EdgeInsets.fromLTRB(8, 14, 16, 22),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     IconButton(
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
-                      icon: const Icon(Icons.arrow_back,
-                          color: Colors.white, size: 28),
+                      icon: const Icon(Icons.arrow_back_rounded,
+                          color: Colors.white, size: 26),
                       onPressed: () => AppNavigation.popOrHome(context),
                     ),
                     Expanded(
                       child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          local.t("patient_name")!,
-                          style: GoogleFonts.inter(
-                            color: AppColors.darkBlue.withOpacity(0.5),
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            local.t('patient_name'),
+                            style: GoogleFonts.inter(
+                              color: AppColors.textWhite.withValues(alpha: 0.75),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                        ),
-                        Text(
-                          _patientDisplayName,
-                          style: GoogleFonts.inter(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
+                          const SizedBox(height: 4),
+                          Text(
+                            _patientDisplayName,
+                            style: GoogleFonts.inter(
+                              color: Colors.white,
+                              fontSize: 21,
+                              fontWeight: FontWeight.w700,
+                              height: 1.2,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    ),
-                    Row(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        GestureDetector(
-                          onTap: () {
-                            final uid = _patientField('userId');
-                            if (uid.isEmpty) return;
-                            Navigator.push(
-                              context,
-                              CupertinoPageRoute(
-                                builder: (context) => ChatScreen(
-                                  receiverId: uid,
-                                  receiverName: _patientDisplayName == '—'
-                                      ? ''
-                                      : _patientDisplayName,
+                        Material(
+                          color: AppColors.textWhite.withValues(alpha: 0.95),
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            onTap: () {
+                              final uid = _patientField('userId');
+                              if (uid.isEmpty) return;
+                              Navigator.push(
+                                context,
+                                CupertinoPageRoute(
+                                  builder: (context) => ChatScreen(
+                                    receiverId: uid,
+                                    receiverName: _patientDisplayName == '—'
+                                        ? ''
+                                        : _patientDisplayName,
+                                  ),
+                                ),
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(10),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              child: Text(
+                                local.t('doctor_nav_message'),
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            );
-                          },
-                          child: Container(
-                            decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(8)),
-                            margin: const EdgeInsets.only(right: 8),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 15, vertical: 10),
-                            child: Text(
-                              'Message',
-                              style: GoogleFonts.inter(
-                                fontSize: 14,
-                                color: AppColors.darkBlue,
-                                fontWeight: FontWeight.w600,
-                              ),
                             ),
                           ),
                         ),
-                        GestureDetector(
-                          onTap: () async {
-                            // Update the user's doctor field
-                            await _removeDoctorField(widget.patient.id);
-                            // Refresh the user list
-                            if (context.mounted) {
-                              AppNavigation.popOrHome(context);
-                            }
-                          },
-                          child: Container(
-                            decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(8)),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 15, vertical: 10),
-                            child: Text(
-                              local.t("remove")!,
-                              style: GoogleFonts.inter(
-                                fontSize: 14,
-                                color: AppColors.textBlack,
-                                fontWeight: FontWeight.w600,
+                        const SizedBox(height: 8),
+                        Material(
+                          color: AppColors.textWhite.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            onTap: () async {
+                              await _removeDoctorField(widget.patient.id);
+                              if (context.mounted) {
+                                AppNavigation.popOrHome(context);
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(10),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              child: Text(
+                                local.t('remove'),
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  color: AppColors.textWhite,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ],
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -336,9 +540,90 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                     const SizedBox(height: 20),
                     Builder(
                       builder: (context) {
+                        final ageRaw = _patientMap['age'];
+                        final wRaw = _patientMap['weightKg'];
+                        final hRaw = _patientMap['heightCm'];
+                        final age = ageRaw == null
+                            ? null
+                            : int.tryParse(ageRaw.toString());
+                        double? parseD(dynamic v) {
+                          if (v == null) return null;
+                          if (v is num) return v.toDouble();
+                          return double.tryParse(
+                            v.toString().trim().replaceAll(',', '.'),
+                          );
+                        }
+
+                        final w = parseD(wRaw);
+                        final h = parseD(hRaw);
+                        if (age == null && w == null && h == null) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withOpacity(0.06),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.primary.withOpacity(0.18),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  local.t('patient_health_profile') ??
+                                      'Health profile',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.darkBlue,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                if (age != null)
+                                  Text(
+                                    '${local.t('profile_age') ?? 'Age'}: $age',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 15,
+                                      color: AppColors.textBlack,
+                                    ),
+                                  ),
+                                if (w != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${local.t('profile_weight_kg') ?? 'Weight (kg)'}: ${w == w.roundToDouble() ? '${w.round()}' : w.toStringAsFixed(1)}',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 15,
+                                      color: AppColors.textBlack,
+                                    ),
+                                  ),
+                                ],
+                                if (h != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${local.t('profile_height_cm') ?? 'Height (cm)'}: ${h == h.roundToDouble() ? '${h.round()}' : h.toStringAsFixed(1)}',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 15,
+                                      color: AppColors.textBlack,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    Builder(
+                      builder: (context) {
                         final en = _patientField('emergencyContactName');
                         final ep = _patientField('emergencyContactPhone');
-                        if (en.isEmpty && ep.isEmpty) {
+                        final ee = _patientField('emergencyContactEmail');
+                        if (en.isEmpty && ep.isEmpty && ee.isEmpty) {
                           return const SizedBox.shrink();
                         }
                         return Padding(
@@ -386,12 +671,133 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                                     ),
                                   ),
                                 ],
+                                if (ee.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    ee,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 15,
+                                      color: AppColors.textBlack
+                                          .withOpacity(0.85),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
                         );
                       },
                     ),
+                    if (_isDoctor)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                        child: Builder(
+                          builder: (context) {
+                            final ee =
+                                _patientField('emergencyContactEmail').trim();
+                            if (ee.isEmpty) {
+                              return Material(
+                                color: AppColors.warning.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(
+                                        Icons.info_outline_rounded,
+                                        color: AppColors.warning,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          local.t(
+                                            'doctor_emergency_missing_email',
+                                          ),
+                                          style: GoogleFonts.inter(
+                                            fontSize: 14,
+                                            height: 1.4,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
+                            return Material(
+                              color: AppColors.error.withValues(alpha: 0.06),
+                              borderRadius: BorderRadius.circular(14),
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.emergency_rounded,
+                                          color: AppColors.error,
+                                          size: 22,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            local.t(
+                                              'doctor_emergency_section_title',
+                                            ),
+                                            style: GoogleFonts.inter(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      local.t('doctor_emergency_section_desc'),
+                                      style: GoogleFonts.inter(
+                                        fontSize: 13,
+                                        height: 1.4,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.error,
+                                        foregroundColor: AppColors.textWhite,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 14,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      onPressed: () =>
+                                          _onDoctorEmergencyAlert(ee),
+                                      icon: const Icon(Icons.mail_outline_rounded),
+                                      label: Text(
+                                        local.t('doctor_emergency_send_cta'),
+                                        style: GoogleFonts.inter(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                       child: Material(
@@ -456,7 +862,7 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Text(
-                            local.t('measurements')!,
+                            local.t('measurements') ?? 'Measurements',
                             style: GoogleFonts.inter(
                               fontSize: 21,
                               color: AppColors.textBlack,
@@ -582,7 +988,7 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Text(
-                            local.t('assessments')!,
+                            local.t('assessments') ?? 'Assessments',
                             style: GoogleFonts.inter(
                               fontSize: 21,
                               color: AppColors.textBlack,
@@ -592,20 +998,38 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                         ),
                       ],
                     ),
-                    StreamBuilder<QuerySnapshot>(
+                    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                         stream: FirebaseFirestore.instance
                             .collection('assessments')
                             .where('patientId', isEqualTo: _patientIdForQueries)
                             .orderBy('datetime', descending: true)
                             .snapshots(),
                         builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 12,
+                              ),
+                              child: Text(
+                                local.t('patient_snackbar_load_error') ??
+                                    'Could not load assessments. If this persists, create the Firestore index (patientId + datetime). ${snapshot.error}',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  color: AppColors.error,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            );
+                          }
                           if (snapshot.data == null ||
                               snapshot.data!.docs.isEmpty) {
                             return Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 20, vertical: 15),
                               child: Text(
-                                local.t("no_assessments_found")!,
+                                local.t('no_assessments_found') ??
+                                    'No assessments found.',
                                 style: GoogleFonts.inter(
                                   fontSize: 14,
                                   color: AppColors.grey,
@@ -623,9 +1047,14 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                               primary: false,
                               itemCount: snapshot.data!.docs.length,
                               itemBuilder: (context, index) {
-                                DocumentSnapshot assessment =
+                                final assessment =
                                     snapshot.data!.docs[index];
-                                Timestamp timestamp = assessment['datetime'];
+                                final rawDt = assessment.data()?['datetime'];
+                                final Timestamp? timestamp =
+                                    rawDt is Timestamp ? rawDt : null;
+                                if (timestamp == null) {
+                                  return const SizedBox.shrink();
+                                }
                                 DateTime dateTime = timestamp.toDate();
                                 TimeOfDay timeOfDay =
                                     TimeOfDay.fromDateTime(dateTime);
@@ -717,7 +1146,8 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                                                             .start,
                                                     children: [
                                                       Text(
-                                                        local.t("report_type")!,
+                                                        local.t('report_type') ??
+                                                            'Report type',
                                                         style:
                                                             GoogleFonts.inter(
                                                           fontSize: 14,
@@ -727,12 +1157,14 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                                                         ),
                                                       ),
                                                       Text(
-                                                        assessment['type'] ==
-                                                                "status"
-                                                            ? local.t(
-                                                                'status_assessment')!
-                                                            : local.t(
-                                                                "predicted_status")!,
+                                                        assessment.data()?['type'] ==
+                                                                'status'
+                                                            ? (local.t(
+                                                                    'status_assessment') ??
+                                                                'Status')
+                                                            : (local.t(
+                                                                    'predicted_status') ??
+                                                                'Predicted'),
                                                         style:
                                                             GoogleFonts.inter(
                                                           fontSize: 16,
@@ -749,27 +1181,30 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                                               Container(
                                                 decoration: BoxDecoration(
                                                   color: getStatusColor(
-                                                          assessment['status'])
-                                                      .withOpacity(0.15),
+                                                    assessment.data()?['status'],
+                                                  ).withValues(alpha: 0.15),
                                                   borderRadius:
                                                       BorderRadius.circular(20),
                                                   border: Border.all(
-                                                      width: 0.8,
-                                                      color: getStatusColor(
-                                                          assessment[
-                                                              'status'])),
+                                                    width: 0.8,
+                                                    color: getStatusColor(
+                                                      assessment.data()?['status'],
+                                                    ),
+                                                  ),
                                                 ),
                                                 padding:
                                                     const EdgeInsets.symmetric(
                                                         horizontal: 12,
                                                         vertical: 4),
                                                 child: Text(
-                                                  local
-                                                      .t(assessment['status'])!,
+                                                  _localizedAssessmentStatus(
+                                                    local,
+                                                    assessment.data()?['status'],
+                                                  ),
                                                   style: GoogleFonts.inter(
                                                     fontSize: 17,
                                                     color: getStatusColor(
-                                                        assessment['status']),
+                                                        assessment.data()?['status']),
                                                     fontWeight: FontWeight.w600,
                                                   ),
                                                 ),
@@ -795,15 +1230,29 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
     );
   }
 
-  getStatusColor(status) {
-    if (status == "status_normal") {
+  Color getStatusColor(dynamic status) {
+    final s = status?.toString() ?? '';
+    if (s == 'status_normal') {
       return AppColors.statusNormal;
-    } else if (status == "status_warning") {
+    }
+    if (s == 'status_warning') {
       return AppColors.statusWarning;
-    } else if (status == "status_high") {
+    }
+    if (s == 'status_high') {
       return AppColors.statusHigh;
-    } else if (status == "status_critical") {
+    }
+    if (s == 'status_critical') {
       return AppColors.statusCritical;
     }
+    return AppColors.textTertiary;
+  }
+
+  String _localizedAssessmentStatus(
+    AppLocalizations local,
+    dynamic status,
+  ) {
+    final key = status?.toString() ?? '';
+    if (key.isEmpty) return '—';
+    return local.t(key) ?? key.replaceAll('_', ' ');
   }
 }

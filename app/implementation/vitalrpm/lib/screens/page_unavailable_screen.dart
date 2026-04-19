@@ -30,6 +30,7 @@ class _PageUnavailableScreenState extends State<PageUnavailableScreen> {
   @override
   Widget build(BuildContext context) {
     local = AppLocalizations.of(context)!;
+    const bottomNavHomeIndex = 0;
     var screenWidth = MediaQuery.of(context).size.width;
     return PopScope(
       canPop: false,
@@ -38,7 +39,8 @@ class _PageUnavailableScreenState extends State<PageUnavailableScreen> {
         AppNavigation.popOrHome(context);
       },
       child: Scaffold(
-      bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 2),
+      bottomNavigationBar:
+          CustomBottomNavigationBar(currentPage: bottomNavHomeIndex),
       body: SafeArea(
           child: SingleChildScrollView(
         child: Column(

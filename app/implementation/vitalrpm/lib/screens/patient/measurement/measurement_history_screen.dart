@@ -225,8 +225,7 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                 .collection('measurements')
                                 .where('patientId',
                                     isEqualTo: effectivePatientId)
-                                .where('type', isEqualTo: widget.type)
-                                .limit(200)
+                                .limit(500)
                                 .snapshots(),
                             builder: (context, snapshot) {
                               if (snapshot.hasError) {
@@ -252,8 +251,15 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                       child: CircularProgressIndicator()),
                                 );
                               }
-                              if (!snapshot.hasData ||
-                                  snapshot.data!.docs.isEmpty) {
+                              final allDocs = snapshot.data?.docs ?? [];
+                              final docs = allDocs
+                                  .where((d) =>
+                                      d.data()['type']?.toString() ==
+                                      widget.type)
+                                  .toList()
+                                ..sort(_compareMeasurementHistoryDocs);
+
+                              if (docs.isEmpty) {
                                 return Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 20, vertical: 15),
@@ -268,9 +274,6 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                 );
                               }
 
-                              final docs = snapshot.data!.docs.toList()
-                                ..sort(_compareMeasurementHistoryDocs);
-
                               return Padding(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 15, vertical: 10),
@@ -279,7 +282,7 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                 primary: false,
                                 itemCount: docs.length,
                                 itemBuilder: (context, index) {
-                                  final measurement = docs[index];
+                                  final measurement = docs[index].data();
                                   final status = getVitalSignStatus(
                                       measurement['type'], measurement);
                                   return Container(
@@ -329,7 +332,9 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                                   ),
                                                   const SizedBox(width: 20),
                                                   Text(
-                                                    measurement['time'],
+                                                    measurement['time']
+                                                            ?.toString() ??
+                                                        '',
                                                     style: GoogleFonts.inter(
                                                       fontSize: 16,
                                                       color: const Color(
@@ -362,7 +367,9 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                                 CrossAxisAlignment.center,
                                             children: [
                                               if (widget.type ==
-                                                  "Blood Pressure") ...[
+                                                      "Blood Pressure" &&
+                                                  measurement['reading']
+                                                      is Map) ...[
                                                 Row(
                                                   mainAxisAlignment:
                                                       MainAxisAlignment.center,
@@ -384,7 +391,7 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                                           ),
                                                         ),
                                                         Text(
-                                                          '${measurement['reading']['systolic']} ${measurement['unit']}',
+                                                          '${(measurement['reading'] as Map)['systolic']} ${measurement['unit']}',
                                                           style:
                                                               GoogleFonts.inter(
                                                             fontSize: 17,
@@ -414,7 +421,46 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                                           ),
                                                         ),
                                                         Text(
-                                                          '${measurement['reading']['diastolic']} ${measurement['unit']}',
+                                                          '${(measurement['reading'] as Map)['diastolic']} ${measurement['unit']}',
+                                                          style:
+                                                              GoogleFonts.inter(
+                                                            fontSize: 17,
+                                                            color: AppColors
+                                                                .darkBlue,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ],
+                                                ),
+                                              ] else if (widget.type ==
+                                                  "Blood Pressure") ...[
+                                                Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
+                                                    Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          local.t('reading')!,
+                                                          style:
+                                                              GoogleFonts.inter(
+                                                            fontSize: 15,
+                                                            color: const Color(
+                                                                0XFF565555),
+                                                            fontWeight:
+                                                                FontWeight.w400,
+                                                          ),
+                                                        ),
+                                                        Text(
+                                                          measurement['reading']
+                                                                  ?.toString() ??
+                                                              '—',
                                                           style:
                                                               GoogleFonts.inter(
                                                             fontSize: 17,
@@ -481,7 +527,7 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
                                                         horizontal: 12,
                                                         vertical: 4),
                                                 child: Text(
-                                                  local.t(status)!,
+                                                  local.t(status) ?? status,
                                                   style: GoogleFonts.inter(
                                                     fontSize: 14,
                                                     color:
@@ -512,84 +558,117 @@ class _MeasurementHistoryScreenState extends State<MeasurementHistoryScreen> {
   }
 
   String getVitalSignStatus(type, measurement) {
-    switch (type) {
-      case 'Body Temperature':
-        double reading = double.parse(measurement['reading']);
-        if (reading < 95 || reading > 100.4) {
-          return 'status_critical';
-        } else if (reading < 97.7 || reading > 99) {
-          return 'status_warning';
-        } else if (reading > 98.6) {
-          return 'status_high';
-        } else {
+    try {
+      final t = type?.toString() ?? '';
+      switch (t) {
+        case 'Body Temperature':
+          final reading =
+              double.tryParse(measurement['reading']?.toString() ?? '');
+          if (reading == null) return 'status_normal';
+          if (reading < 95 || reading > 100.4) {
+            return 'status_critical';
+          } else if (reading < 97.7 || reading > 99) {
+            return 'status_warning';
+          } else if (reading > 98.6) {
+            return 'status_high';
+          }
           return 'status_normal';
-        }
-      case 'Heart Rate':
-        double reading = double.parse(measurement['reading']);
-        if (reading < 50 || reading > 120) {
-          return 'status_critical';
-        } else if (reading < 60 || reading > 100) {
-          return 'status_warning';
-        } else if (reading > 80) {
-          return 'status_high';
-        } else {
+        case 'Heart Rate':
+          final reading =
+              double.tryParse(measurement['reading']?.toString() ?? '');
+          if (reading == null) return 'status_normal';
+          if (reading < 50 || reading > 120) {
+            return 'status_critical';
+          } else if (reading < 60 || reading > 100) {
+            return 'status_warning';
+          } else if (reading > 80) {
+            return 'status_high';
+          }
           return 'status_normal';
-        }
-      case 'Respiratory Rate':
-        double reading = double.parse(measurement['reading']);
-        if (reading < 8 || reading > 30) {
-          return 'status_critical';
-        } else if (reading < 12 || reading > 20) {
-          return 'status_warning';
-        } else if (reading > 16) {
-          return 'status_high';
-        } else {
+        case 'Respiratory Rate':
+          final reading =
+              double.tryParse(measurement['reading']?.toString() ?? '');
+          if (reading == null) return 'status_normal';
+          if (reading < 8 || reading > 30) {
+            return 'status_critical';
+          } else if (reading < 12 || reading > 20) {
+            return 'status_warning';
+          } else if (reading > 16) {
+            return 'status_high';
+          }
           return 'status_normal';
-        }
-      case 'Blood Oxygen Saturation':
-        double reading = double.parse(measurement['reading']);
-        if (reading < 90) {
-          return 'status_critical';
-        } else if (reading < 95) {
-          return 'status_high';
-        } else if (reading < 97) {
-          return 'status_warning';
-        } else {
+        case 'Blood Oxygen Saturation':
+          final reading =
+              double.tryParse(measurement['reading']?.toString() ?? '');
+          if (reading == null) return 'status_normal';
+          if (reading < 90) {
+            return 'status_critical';
+          } else if (reading < 95) {
+            return 'status_high';
+          } else if (reading < 97) {
+            return 'status_warning';
+          }
           return 'status_normal';
-        }
-      case 'Blood Pressure':
-        double systolic = double.parse(measurement['reading']['systolic']);
-        double diastolic = double.parse(measurement['reading']['diastolic']);
-        if (systolic < 90 ||
-            diastolic < 60 ||
-            systolic > 180 ||
-            diastolic > 120) {
-          return 'status_critical';
-        } else if (systolic < 120 ||
-            diastolic < 80 ||
-            systolic > 130 ||
-            diastolic > 85) {
-          return 'status_warning';
-        } else if (systolic > 140 || diastolic > 90) {
-          return 'status_high';
-        } else {
+        case 'Blood Pressure':
+          final r = measurement['reading'];
+          if (r is! Map) return 'status_normal';
+          final systolic =
+              double.tryParse(r['systolic']?.toString() ?? '') ?? 0;
+          final diastolic =
+              double.tryParse(r['diastolic']?.toString() ?? '') ?? 0;
+          if (systolic < 90 ||
+              diastolic < 60 ||
+              systolic > 180 ||
+              diastolic > 120) {
+            return 'status_critical';
+          } else if (systolic < 120 ||
+              diastolic < 80 ||
+              systolic > 130 ||
+              diastolic > 85) {
+            return 'status_warning';
+          } else if (systolic > 140 || diastolic > 90) {
+            return 'status_high';
+          }
           return 'status_normal';
-        }
-      default:
-        return 'Invalid type';
+        case 'Steps':
+        case 'Active Calories':
+          return 'status_normal';
+        case 'Battery Level':
+          final v =
+              double.tryParse(measurement['reading']?.toString() ?? '');
+          if (v == null) return 'status_normal';
+          if (v < 15) return 'status_critical';
+          if (v < 30) return 'status_warning';
+          return 'status_normal';
+        case 'Hydration':
+          final ml =
+              double.tryParse(measurement['reading']?.toString() ?? '');
+          if (ml == null) return 'status_normal';
+          if (ml < 500) return 'status_critical';
+          if (ml < 1250) return 'status_warning';
+          return 'status_normal';
+        default:
+          return 'status_normal';
+      }
+    } catch (_) {
+      return 'status_normal';
     }
   }
 
-  getStatusColor(status) {
-    if (status == "status_normal") {
+  Color getStatusColor(String status) {
+    if (status == 'status_normal') {
       return AppColors.statusNormal;
-    } else if (status == "status_warning") {
+    }
+    if (status == 'status_warning') {
       return AppColors.statusWarning;
-    } else if (status == "status_high") {
+    }
+    if (status == 'status_high') {
       return AppColors.statusHigh;
-    } else if (status == "status_critical") {
+    }
+    if (status == 'status_critical') {
       return AppColors.statusCritical;
     }
+    return AppColors.textSecondary;
   }
 }
 

@@ -31,6 +31,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final passwordController = TextEditingController();
   final emergencyNameController = TextEditingController();
   final emergencyPhoneController = TextEditingController();
+  final emergencyEmailController = TextEditingController();
   final doctorSerialController = TextEditingController();
   final doctorSpecialtyController = TextEditingController();
 
@@ -51,6 +52,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     passwordController.dispose();
     emergencyNameController.dispose();
     emergencyPhoneController.dispose();
+    emergencyEmailController.dispose();
     doctorSerialController.dispose();
     doctorSpecialtyController.dispose();
     super.dispose();
@@ -283,6 +285,51 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                       return local.t(
                                               'patient_emergency_validation') ??
                                           'Required';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              AuthUi.fieldLabel(
+                                local.t('emergency_contact_email') ??
+                                    'Emergency contact email',
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                decoration: AuthUi.fieldShell(),
+                                child: TextFormField(
+                                  controller: emergencyEmailController,
+                                  keyboardType: TextInputType.emailAddress,
+                                  textInputAction: TextInputAction.next,
+                                  decoration: AuthUi.inlineFieldDecoration(
+                                    hint: local.t('emergency_contact_email_hint') ??
+                                        'Optional — for health alerts',
+                                    prefix: Icon(
+                                      Icons.alternate_email_rounded,
+                                      color: AppColors.textTertiary,
+                                      size: 22,
+                                    ),
+                                  ),
+                                  style: AppStyles.bodyMedium.copyWith(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  validator: (input) {
+                                    if (_canonicalUserType(
+                                            userTypeController.value) !=
+                                        'Patient') {
+                                      return null;
+                                    }
+                                    final t = input?.trim() ?? '';
+                                    if (t.isEmpty) return null;
+                                    final emailRegex = RegExp(
+                                      r'^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,4}$',
+                                      caseSensitive: false,
+                                    );
+                                    if (!emailRegex.hasMatch(t)) {
+                                      return local.t('please_type_email') ??
+                                          'Invalid email';
                                     }
                                     return null;
                                   },
@@ -630,6 +677,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
               : '',
           emergencyContactPhone: canonicalType == 'Patient'
               ? emergencyPhoneController.text.trim()
+              : '',
+          emergencyContactEmail: canonicalType == 'Patient'
+              ? emergencyEmailController.text.trim()
               : '',
           doctorSerialNumber: canonicalType == 'Doctor'
               ? doctorSerialController.text.trim()

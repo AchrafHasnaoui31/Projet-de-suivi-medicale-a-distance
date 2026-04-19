@@ -18,8 +18,13 @@ class UserModel {
   String profilePhotoUrl;
   String emergencyContactName;
   String emergencyContactPhone;
+  String emergencyContactEmail;
   String doctorSerialNumber;
   String doctorSpecialty;
+  /// Optional; filled later in profile (not required at signup).
+  int? age;
+  double? weightKg;
+  double? heightCm;
 
   UserModel({
     this.documentId = "",
@@ -34,7 +39,11 @@ class UserModel {
     this.profilePhotoUrl = '',
     this.emergencyContactName = '',
     this.emergencyContactPhone = '',
+    this.emergencyContactEmail = '',
     this.doctorSerialNumber = '',
     this.doctorSpecialty = '',
+    this.age,
+    this.weightKg,
+    this.heightCm,
   });
 }

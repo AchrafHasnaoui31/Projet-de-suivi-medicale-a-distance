@@ -9,6 +9,7 @@ import 'package:smarthealth/screens/auth/login_screen.dart';
 import 'package:smarthealth/screens/doctor/doctor_home.dart';
 import 'package:smarthealth/screens/patient/patient_home.dart';
 import 'package:smarthealth/services/chat_notification_service.dart';
+import 'package:smarthealth/services/doctor_health_issue_alert_service.dart';
 import 'package:smarthealth/services/doctor_link_alert_service.dart';
 
 class AuthenticationWrapper extends StatefulWidget {
@@ -47,8 +48,16 @@ class _AuthenticationWrapperState extends State<AuthenticationWrapper> {
             if (type == 'doctor') {
               DoctorLinkAlertService.instance
                   .startListening(firebaseUser!.uid);
+              final docPub =
+                  (userProvider.loginUser.doctorId ?? '').trim();
+              if (docPub.isNotEmpty && docPub != 'N/A') {
+                DoctorHealthIssueAlertService.instance.startListening(docPub);
+              } else {
+                DoctorHealthIssueAlertService.instance.stopListening();
+              }
             } else {
               DoctorLinkAlertService.instance.stopListening();
+              DoctorHealthIssueAlertService.instance.stopListening();
             }
             print('AuthWrapper: User type after loading: "$type"');
             print('AuthWrapper: Going to home with type: $type');
@@ -59,12 +68,14 @@ class _AuthenticationWrapperState extends State<AuthenticationWrapper> {
             print('AuthWrapper: Error loading user, going to login');
             ChatNotificationService.instance.stopListening();
             DoctorLinkAlertService.instance.stopListening();
+            DoctorHealthIssueAlertService.instance.stopListening();
             return goToLogin();
           }
         } else {
           print('AuthWrapper: No firebase user, going to login');
           ChatNotificationService.instance.stopListening();
           DoctorLinkAlertService.instance.stopListening();
+          DoctorHealthIssueAlertService.instance.stopListening();
           return goToLogin();
         }
       });

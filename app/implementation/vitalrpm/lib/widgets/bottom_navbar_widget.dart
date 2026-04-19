@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animated_bottom_navigation_bar/animated_bottom_navigation_bar.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
@@ -10,12 +12,15 @@ import 'package:smarthealth/models/user_model.dart';
 import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/doctor/add_patients_screen.dart';
 import 'package:smarthealth/screens/doctor/doctor_home.dart';
-import 'package:smarthealth/screens/patient/assessments/assessment_history_screen.dart';
+import 'package:smarthealth/screens/patient/patient_goals_screen.dart';
+import 'package:smarthealth/screens/patient/patient_health_charts_screen.dart';
 import 'package:smarthealth/screens/patient/measurement/add_measurement_screen.dart';
 import 'package:smarthealth/screens/patient/patient_home.dart';
 import 'package:smarthealth/screens/chat/conversations_screen.dart';
 import 'package:smarthealth/screens/settings_screen.dart';
 import 'package:smarthealth/services/messaging_service.dart';
+import 'package:smarthealth/services/wearable_session_service.dart';
+import 'package:smarthealth/utils/measurement_patient_id.dart';
 
 class CustomBottomNavigationBar extends StatefulWidget {
   const CustomBottomNavigationBar({Key? key, this.currentPage})
@@ -38,6 +43,19 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
     userProvider = context.read<UserProvider>();
     loginUser = userProvider.loginUser;
     loadData();
+    if (loginUser.userType.trim().toLowerCase() == 'patient') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final id = measurementPatientId(context.read<UserProvider>().loginUser);
+        if (id.isEmpty) return;
+        unawaited(
+          context.read<WearableSessionService>().start(
+                profileDocId: id,
+                patientId: id,
+              ),
+        );
+      });
+    }
     super.initState();
   }
 
@@ -54,18 +72,19 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
     } else {
       iconList = <IconData>[
         Icons.home_outlined,
-        Icons.assessment_outlined,
+        Icons.insights_outlined,
+        Icons.flag_outlined,
         Icons.message_outlined,
         Icons.settings_outlined,
       ];
     }
   }
 
-  // Navigation method for doctor user
+  /// Doctor tabs: 0 Home, 1 Patients, 2 Messages, 3 Settings (4 icons).
   void _navigateDoctor(int index) {
     if (widget.currentPage == index) {
       return;
-    } // don't navigate if already on the selected item
+    }
     switch (index) {
       case 0:
         Navigator.pushReplacement(
@@ -102,11 +121,11 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
     }
   }
 
-  // Navigation method for patient user
+  /// Patient tabs: 0 Home, 1 Health trends, 2 Goals, 3 Messages, 4 Settings (5 icons).
   void _navigatePatient(int index) {
     if (widget.currentPage == index) {
       return;
-    } // don't navigate if already on the selected item
+    }
     switch (index) {
       case 0:
         Navigator.pushReplacement(
@@ -120,7 +139,7 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
         Navigator.pushReplacement(
           context,
           CupertinoPageRoute(
-            builder: (_) => const AssessmentHistoryScreen(),
+            builder: (_) => const PatientHealthChartsScreen(),
           ),
         );
         break;
@@ -128,11 +147,19 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
         Navigator.pushReplacement(
           context,
           CupertinoPageRoute(
-            builder: (_) => const ConversationsScreen(),
+            builder: (_) => const PatientGoalsScreen(),
           ),
         );
         break;
       case 3:
+        Navigator.pushReplacement(
+          context,
+          CupertinoPageRoute(
+            builder: (_) => const ConversationsScreen(),
+          ),
+        );
+        break;
+      case 4:
         Navigator.pushReplacement(
           context,
           CupertinoPageRoute(
@@ -143,7 +170,19 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
     }
   }
 
-  static const int _messagesTabIndex = 2;
+  int get _messagesTabIndex {
+    if (loginUser.userType.trim().toLowerCase() == 'doctor') return 2;
+    return 3;
+  }
+
+  /// Avoid out-of-range highlights if a screen passes a stale index after nav changes.
+  int get _clampedActiveIndex {
+    final p = widget.currentPage ?? 0;
+    if (iconList.isEmpty) return 0;
+    if (p < 0) return 0;
+    if (p >= iconList.length) return iconList.length - 1;
+    return p;
+  }
 
   /// Taille fixe pour tous les onglets : le [Badge] Material agrandissait la cellule et déformait la barre.
   static const double _tabSlotSize = 34;
@@ -233,20 +272,18 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
                   itemCount: iconList.length,
                   tabBuilder: (index, isActive) =>
                       _tabIcon(index, isActive, unread),
-                  activeIndex: widget.currentPage!,
+                  activeIndex: _clampedActiveIndex,
                   gapLocation: GapLocation.none,
                   notchSmoothness: NotchSmoothness.softEdge,
                   onTap: (index) {
-                    setState(() {
-                      if (widget.currentPage != null) {
-                        if (loginUser.userType.trim().toLowerCase() ==
-                            'doctor') {
-                          _navigateDoctor(index);
-                        } else {
-                          _navigatePatient(index);
-                        }
+                    if (widget.currentPage != null) {
+                      if (loginUser.userType.trim().toLowerCase() ==
+                          'doctor') {
+                        _navigateDoctor(index);
+                      } else {
+                        _navigatePatient(index);
                       }
-                    });
+                    }
                   },
                 ),
               ),

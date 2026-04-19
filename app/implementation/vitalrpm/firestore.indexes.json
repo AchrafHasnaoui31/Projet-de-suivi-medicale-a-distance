@@ -95,6 +95,32 @@
         { "fieldPath": "doctorId", "order": "ASCENDING" },
         { "fieldPath": "scheduledAt", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "health_issue_approvals",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "doctorPublicId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "health_issue_approvals",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "patientAuthUid", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "health_issue_approvals",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "patientAuthUid", "order": "ASCENDING" },
+        { "fieldPath": "patientLocalNotificationSent", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

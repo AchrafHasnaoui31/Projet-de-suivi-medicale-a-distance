@@ -4,13 +4,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smarthealth/main.dart';
 import 'package:smarthealth/screens/auth/auth_wrapper.dart';
 import 'package:smarthealth/const/color_const.dart';
 import 'package:smarthealth/const/app_styles.dart';
 
-import 'const/storage_keys.dart';
+import 'package:smarthealth/app_localizations.dart';
 import 'providers/common_provider.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -105,29 +103,17 @@ class SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> checkPreferences() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    Locale temp;
-    if (prefs.containsKey(StorageKeys.languageCode)) {
-      final String? languageCode = prefs.getString(StorageKeys.languageCode);
-      if (languageCode == 'ar') {
-        temp = const Locale('ar', 'SA');
-      } else if (languageCode == 'fr') {
-        temp = const Locale('fr', 'FR');
-      } else if (languageCode == 'en') {
-        temp = const Locale('en', 'US');
-      } else {
-        await prefs.setString(StorageKeys.languageCode, 'en');
-        temp = const Locale('en', 'US');
-      }
-    } else {
-      temp = const Locale("en", "US");
-    }
-    MyApp.setLocale(context, temp);
-    _commonProvider.loadLanguages();
+    // Locale is applied in [main] via [InitialLocale.resolve]; sync provider labels.
+    await _commonProvider.loadLanguages();
   }
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final appName = loc?.t('about_app_name') ?? 'SmartHealth';
+    final tagline = loc?.t('about_tagline') ?? 'Remote patient monitoring';
+    final initializing = loc?.t('splash_initializing') ?? 'Initializing...';
+
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
@@ -188,7 +174,7 @@ class SplashScreenState extends State<SplashScreen>
                         
                         // App Name
                         Text(
-                          'SmartHealth',
+                          appName,
                           style: AppStyles.heading1.copyWith(
                             color: AppColors.textWhite,
                             fontWeight: FontWeight.bold,
@@ -200,7 +186,7 @@ class SplashScreenState extends State<SplashScreen>
                         
                         // Subtitle
                         Text(
-                          'Remote Patient Monitoring',
+                          tagline,
                           style: AppStyles.bodyLarge.copyWith(
                             color: AppColors.textWhite.withValues(alpha: 0.9),
                             fontSize: 14,
@@ -236,7 +222,7 @@ class SplashScreenState extends State<SplashScreen>
                               ),
                               const SizedBox(height: 16),
                               Text(
-                                'Initializing...',
+                                initializing,
                                 style: AppStyles.bodyMedium.copyWith(
                                   color:
                                       AppColors.textWhite.withValues(alpha: 0.82),

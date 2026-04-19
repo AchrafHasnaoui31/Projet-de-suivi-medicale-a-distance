@@ -19,6 +19,8 @@ class _NotificationSettingsScreenState
     extends State<NotificationSettingsScreen> {
   bool _chat = true;
   bool _doctorLink = true;
+  bool _doctorHealthIssues = true;
+  bool _issues = true;
   bool _loaded = false;
 
   @override
@@ -30,10 +32,15 @@ class _NotificationSettingsScreenState
   Future<void> _load() async {
     final chat = await NotificationPreferences.chatMessagesEnabled();
     final link = await NotificationPreferences.doctorPatientLinkEnabled();
+    final doctorIssues =
+        await NotificationPreferences.doctorHealthIssueApprovalsEnabled();
+    final issues = await NotificationPreferences.issueAlertsEnabled();
     if (!mounted) return;
     setState(() {
       _chat = chat;
       _doctorLink = link;
+      _doctorHealthIssues = doctorIssues;
+      _issues = issues;
       _loaded = true;
     });
   }
@@ -91,6 +98,18 @@ class _NotificationSettingsScreenState
                       await NotificationPreferences.setChatMessagesEnabled(v);
                     },
                   ),
+                  const SizedBox(height: 12),
+                  _tile(
+                    title: local.t('notification_issues_title') ??
+                        'Problems & device alerts',
+                    subtitle: local.t('notification_issues_desc') ??
+                        'Notify when sync fails, the wearable disconnects, or data cannot be saved.',
+                    value: _issues,
+                    onChanged: (v) async {
+                      setState(() => _issues = v);
+                      await NotificationPreferences.setIssueAlertsEnabled(v);
+                    },
+                  ),
                   if (isDoctor) ...[
                     const SizedBox(height: 12),
                     _tile(
@@ -102,6 +121,18 @@ class _NotificationSettingsScreenState
                         setState(() => _doctorLink = v);
                         await NotificationPreferences
                             .setDoctorPatientLinkEnabled(v);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _tile(
+                      title: local.t('notification_health_issue_title') ??
+                          'Health alert approvals',
+                      subtitle: local.t('notification_health_issue_desc') ?? '',
+                      value: _doctorHealthIssues,
+                      onChanged: (v) async {
+                        setState(() => _doctorHealthIssues = v);
+                        await NotificationPreferences
+                            .setDoctorHealthIssueApprovalsEnabled(v);
                       },
                     ),
                   ],

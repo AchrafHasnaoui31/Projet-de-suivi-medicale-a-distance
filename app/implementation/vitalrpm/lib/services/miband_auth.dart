@@ -4,11 +4,16 @@ import 'dart:typed_data';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:pointycastle/export.dart';
 
-/// Xiaomi / Mi Band BLE pairing handshake (AES-128-ECB, 16-byte auth key).
+/// Xiaomi Mi Band auth on characteristic `00000009-...` (service `fee1`).
 ///
-/// See: Mi Band 2+ third-party pairing flow (Gadgetbridge, miband2 tools).
+/// Matches [vitalrpm/miband4/miband.py]: `Delegate.handleNotification` +
+/// `initialize` / `_req_rdn` / `_send_key` / `_send_enc_rdn` (not the Gadgetbridge
+/// `01 08` / `02 08` / `03 08` variant).
 class MiBandAuth {
   MiBandAuth._();
+
+  static final Guid miband2ServiceUuid =
+      Guid('0000fee1-0000-1000-8000-00805f9b34fb');
 
   static final Guid authCharacteristicUuid =
       Guid('00000009-0000-3512-2118-0009af100700');
@@ -17,11 +22,37 @@ class MiBandAuth {
     List<BluetoothService> services,
   ) {
     for (final s in services) {
+      if (s.uuid != miband2ServiceUuid) continue;
+      for (final c in s.characteristics) {
+        if (c.uuid == authCharacteristicUuid) return c;
+      }
+    }
+    for (final s in services) {
       for (final c in s.characteristics) {
         if (c.uuid == authCharacteristicUuid) return c;
       }
     }
     return null;
+  }
+
+  static Future<void> writeAuthPayload(
+    BluetoothCharacteristic c,
+    List<int> value,
+  ) async {
+    final p = c.properties;
+    if (p.writeWithoutResponse) {
+      await c.write(value, withoutResponse: true);
+      return;
+    }
+    if (p.write) {
+      await c.write(value, withoutResponse: false);
+      return;
+    }
+    try {
+      await c.write(value, withoutResponse: true);
+    } catch (_) {
+      await c.write(value, withoutResponse: false);
+    }
   }
 
   static Uint8List _aesEcbEncryptBlock(Uint8List key, Uint8List block16) {
@@ -31,19 +62,14 @@ class MiBandAuth {
     return out;
   }
 
-  static bool _hasPrefix(List<int> data, List<int> prefix) {
-    if (data.length < prefix.length) return false;
-    for (var i = 0; i < prefix.length; i++) {
-      if ((data[i] & 0xff) != prefix[i]) return false;
-    }
-    return true;
-  }
-
   static String _hex(List<int> bytes) => bytes
       .map((b) => (b & 0xff).toRadixString(16).padLeft(2, '0'))
       .join(' ');
 
-  /// Runs send-key → challenge → encrypted response. Throws on failure.
+  /// Same control bytes as Python:
+  /// - `_send_rnd_cmd` = `\\x02\\x00`
+  /// - `generateAuthKey` / `_send_my_key` = `\\x01\\x00` + 16-byte key (18 bytes)
+  /// - `_send_enc_key` + AES = `\\x03\\x00` + 16 encrypted bytes (18 bytes)
   static Future<void> authenticate(
     BluetoothCharacteristic authChar,
     List<int> authKey,
@@ -54,69 +80,82 @@ class MiBandAuth {
     final key = Uint8List.fromList(authKey);
 
     await authChar.setNotifyValue(true);
-    await Future<void>.delayed(const Duration(milliseconds: 280));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
 
-    Future<List<int>> waitNotification() {
+    Future<List<int>> readNotif() {
       return authChar.onValueReceived.first.timeout(
-        const Duration(seconds: 12),
+        const Duration(seconds: 15),
         onTimeout: () {
           throw TimeoutException('Mi Band auth: no notification in time.');
         },
       );
     }
 
-    Future<void> sendKey() async {
-      await authChar.write(<int>[0x01, 0x08, ...authKey]);
-      final r = await waitNotification();
-      if (_hasPrefix(r, [0x10, 0x01, 0x01])) return;
-      if (_hasPrefix(r, [0x10, 0x01, 0x04])) {
+    /// Python `_req_rdn`: `struct.pack('<2s', b'\\x02\\x00')`
+    Future<void> reqRdn() => writeAuthPayload(authChar, [0x02, 0x00]);
+
+    /// Python `_send_key`: `struct.pack('<18s', b'\\x01\\x00' + auth_key)`
+    Future<void> sendKey() {
+      final buf = <int>[0x01, 0x00, ...authKey];
+      assert(buf.length == 18);
+      return writeAuthPayload(authChar, buf);
+    }
+
+    /// Python `_send_enc_rdn`: `struct.pack('<18s', _send_enc_key + encrypt(data))`
+    Future<void> sendEncRdn(List<int> randomPayload) async {
+      if (randomPayload.length < 16) {
+        throw Exception('Mi Band auth: challenge shorter than 16 bytes.');
+      }
+      final rnd = Uint8List.fromList(randomPayload.sublist(0, 16));
+      final enc = _aesEcbEncryptBlock(key, rnd);
+      await writeAuthPayload(authChar, <int>[0x03, 0x00, ...enc]);
+    }
+
+    // miband.initialize(): `_req_rdn()` first, then delegate-driven loop.
+    await reqRdn();
+
+    var steps = 0;
+    const maxSteps = 64;
+    while (steps < maxSteps) {
+      steps++;
+      final data = await readNotif();
+      if (data.length < 3) continue;
+
+      final h0 = data[0] & 0xff;
+      final h1 = data[1] & 0xff;
+      final h2 = data[2] & 0xff;
+
+      if (h0 == 0x10 && h1 == 0x01 && h2 == 0x01) {
+        await reqRdn();
+        continue;
+      }
+      if (h0 == 0x10 && h1 == 0x01 && h2 == 0x04) {
         throw Exception(
-          'Mi Band rejected the auth key. Check MIBAND_AUTH_KEY_HEX.',
+          'Mi Band rejected the key (10 01 04). Check auth key and pairing.',
         );
       }
-      throw Exception('Mi Band auth step 1 failed: ${_hex(r)}');
-    }
-
-    await sendKey();
-
-    await authChar.write([0x02, 0x08]);
-    var r2 = await waitNotification();
-    if (_hasPrefix(r2, [0x10, 0x02, 0x04])) {
-      throw Exception(
-        'Mi Band did not send a challenge. Unpair in system BT and retry.',
-      );
-    }
-    if (!_hasPrefix(r2, [0x10, 0x02, 0x01]) || r2.length < 3 + 16) {
-      throw Exception('Mi Band auth step 2 failed: ${_hex(r2)}');
-    }
-    final rnd = Uint8List.fromList(r2.sublist(3, 3 + 16));
-    var enc = _aesEcbEncryptBlock(key, rnd);
-    await authChar.write(<int>[0x03, 0x08, ...enc]);
-
-    var r3 = await waitNotification();
-    if (_hasPrefix(r3, [0x10, 0x03, 0x01])) {
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      return;
-    }
-
-    if (_hasPrefix(r3, [0x10, 0x03, 0x04])) {
-      await sendKey();
-      await authChar.write([0x02, 0x08]);
-      r2 = await waitNotification();
-      if (!_hasPrefix(r2, [0x10, 0x02, 0x01]) || r2.length < 3 + 16) {
-        throw Exception('Mi Band auth retry failed at challenge.');
+      if (h0 == 0x10 && h1 == 0x02 && h2 == 0x01) {
+        final tail = data.length > 3 ? data.sublist(3) : <int>[];
+        await sendEncRdn(tail);
+        continue;
       }
-      final rnd2 = Uint8List.fromList(r2.sublist(3, 3 + 16));
-      enc = _aesEcbEncryptBlock(key, rnd2);
-      await authChar.write(<int>[0x03, 0x08, ...enc]);
-      r3 = await waitNotification();
-      if (!_hasPrefix(r3, [0x10, 0x03, 0x01])) {
-        throw Exception('Mi Band auth failed after retry: ${_hex(r3)}');
+      if (h0 == 0x10 && h1 == 0x02 && h2 == 0x04) {
+        throw Exception(
+          'Mi Band request random failed (10 02 04). Unpair in system BT and retry.',
+        );
       }
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      return;
+      if (h0 == 0x10 && h1 == 0x03 && h2 == 0x01) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        return;
+      }
+      if (h0 == 0x10 && h1 == 0x03 && h2 == 0x04) {
+        await sendKey();
+        continue;
+      }
+
+      throw Exception('Mi Band auth: unexpected notification ${_hex(data)}');
     }
 
-    throw Exception('Mi Band auth step 3 failed: ${_hex(r3)}');
+    throw Exception('Mi Band auth: too many steps (protocol stuck).');
   }
 }

@@ -119,7 +119,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
         height: widget.size,
         decoration: BoxDecoration(
           color: AppColors.primary.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(widget.size * 0.25),
+          shape: BoxShape.circle,
           border: Border.all(
             color: AppColors.primary.withValues(alpha: 0.2),
             width: 2,
@@ -135,7 +135,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
         child: Stack(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(widget.size * 0.23),
+              borderRadius: BorderRadius.circular(widget.size),
               child: _buildImage(),
             ),
             if (widget.editable && widget.onPhotoPicked != null)

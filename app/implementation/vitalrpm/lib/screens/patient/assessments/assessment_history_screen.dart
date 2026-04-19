@@ -162,7 +162,7 @@ class _AssessmentHistoryScreenState extends State<AssessmentHistoryScreen> {
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endDocked,
-      bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 1),
+      bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 0),
       body: SafeArea(
           child: SingleChildScrollView(
         child: Column(children: [
