@@ -1,40 +1,55 @@
-# Projet de Suivi Médicale à Distance
+# SmartHealth Documentation
 
-## Introduction
+## Overview
+SmartHealth is a web-based application designed to facilitate remote medical follow-up. It enables healthcare professionals to monitor the health status of patients from a distance, allowing for timely interventions and enhanced patient care.
 
-Ce projet vise à offrir un suivi médical à distance, permettant aux patients et aux professionnels de la santé d'interagir efficacement.
+## Repository Layout
+- `/src`: Contains the source code for the application.
+- `/docs`: Documentation files.
+- `/tests`: Unit and integration tests.
+- `/config`: Configuration files.
 
-## Fonctionnalités
+## Tech Stack
+- Frontend: React.js
+- Backend: Node.js, Express
+- Database: MongoDB
+- Authentication: JWT
 
-- **Suivi des patients** : Une interface conviviale pour les patients pour suivre leurs symptômes.
-- **Interface professionnelle** : Outils pour les médecins afin de surveiller et d'analyser les données des patients.
-- **Notifications** : Système d'alerte pour les patients et le personnel médical.
+## Main Features
+- Patient health tracking
+- Virtual consultations
+- Appointment scheduling
+- Notifications for both patients and healthcare providers
 
-## Technologies Utilisées
+## Configuration
+To configure SmartHealth, modify the files in the `/config` directory to set your database connection, JWT secrets, and other environment variables.
 
-- **Frontend** : React.js
-- **Backend** : Node.js avec Express
-- **Base de données** : MongoDB
-
-## Installation
-
-1. Clonez le dépôt :
+## Local Development
+1. Clone the repository:
    ```bash
    git clone https://github.com/TJ31TJ/Projet-de-suivi-medicale-a-distance.git
    ```
-2. Navigate to le répertoire du projet :
-   ```bash
-   cd Projet-de-suivi-medicale-a-distance
-   ```
-3. Installez les dépendances :
+2. Install dependencies:
    ```bash
    npm install
    ```
+3. Run the application:
+   ```bash
+   npm start
+   ```
 
-## Contribution
+## Deployment
+For deployment, it's recommended to use services like Heroku or DigitalOcean. Ensure that environment variables are set according to your production configuration.
 
-Si vous souhaitez contribuer, veuillez faire un fork du projet et soumettre une pull request.
+## Security and Privacy
+SmartHealth prioritizes the security and privacy of patient data. All communication is encrypted, and sensitive data is stored securely.
+
+## Troubleshooting
+- For issues with the application, refer to the `/docs` folder for troubleshooting guides.
+- Check the logs for error messages and additional information.
 
 ## License
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-Ce projet est sous la [MIT License](LICENSE).
+## Acknowledgments
+Special thanks to all contributors and libraries that made this project possible.
