@@ -190,4 +190,6 @@ Built with Flutter, Firebase, Flask, and the open-source ML ecosystem referenced
 
 ---
 
-*Specify your license here.*
+Copyright preserved:Licence MIT
+
+@@Team
