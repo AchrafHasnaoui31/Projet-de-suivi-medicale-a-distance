@@ -1,8 +1,0 @@
-// Paste into Firebase Console → Firestore → Rules (merge with your rules).
-// Uploads are written by the Python API (Admin SDK), not the mobile app.
-// Adjust if you use stricter role checks.
-
-match /patient_medical_files/{docId} {
-  allow read: if request.auth != null;
-  allow write: if false;
-}

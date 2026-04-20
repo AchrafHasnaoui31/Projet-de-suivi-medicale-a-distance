@@ -1,7 +1,9 @@
-Flask==2.2.3
-gunicorn==20.1.0
-numpy==1.21.6
-scikit_learn==1.0.2
-xgboost==1.7.5
-google-cloud-storage==1.44.0
-google-auth==2.3.0
+# Python 3.10+ (tested on 3.12). Old pins like numpy==1.21.6 do not support Python 3.12.
+Flask>=2.2.3,<4
+gunicorn>=20.1.0
+numpy>=1.26.4,<3
+scikit-learn>=1.4.0
+xgboost>=2.0.0
+google-cloud-storage>=1.44.0
+google-auth>=2.3.0
+firebase-admin>=6.0.0
