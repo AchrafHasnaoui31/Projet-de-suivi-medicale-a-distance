@@ -1,0 +1,75 @@
+rules_version = '2';
+// Deploy indexes:  firebase deploy --only firestore:indexes
+// Deploy rules:     firebase deploy --only firestore:rules
+// Deploy both:     firebase deploy --only firestore
+//
+// IMPORTANT: The catch-all rule at the bottom allows ANY signed-in user to read/write
+// ALL collections. While it exists, more specific rules below do NOT restrict access
+// (Firestore grants access if ANY matching rule allows). Remove or replace the
+// catch-all when you want strict security.
+//
+// Doctors need custom claim "doctorPublicId" (string, same value as usermaster.doctorId).
+// Set once per doctor via Admin SDK, e.g.:
+//   admin.auth().setCustomUserClaims(doctorUid, { doctorPublicId: '<usermaster.doctorId>' });
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Codes de liaison médecin → patient (télé-suivi). À restreindre davantage en prod si besoin.
+    match /doctor_link_codes/{code} {
+      allow read, write: if request.auth != null;
+    }
+    match /doctor_link_alerts/{id} {
+      allow read, write: if request.auth != null;
+    }
+    match /doctor_schedules/{doctorId} {
+      allow read, write: if request.auth != null;
+    }
+
+    // Pending / approved health alerts (AI + thresholds → doctor approval or auto-approve).
+    match /health_issue_approvals/{issueId} {
+      function signedIn() {
+        return request.auth != null;
+      }
+
+      function isPatientResource() {
+        return signedIn() && resource.data.patientAuthUid == request.auth.uid;
+      }
+
+      function isPatientCreate() {
+        return signedIn()
+          && request.resource.data.patientAuthUid == request.auth.uid
+          && request.resource.data.status == 'pending';
+      }
+
+      function doctorPublicIdClaim() {
+        return request.auth.token.doctorPublicId;
+      }
+
+      function isDoctorForResource() {
+        return signedIn()
+          && doctorPublicIdClaim() is string
+          && doctorPublicIdClaim() != ''
+          && resource.data.doctorPublicId == doctorPublicIdClaim();
+      }
+
+      // Patient creates a pending case for their linked doctor.
+      allow create: if isPatientCreate();
+
+      // Patient reads own issues; doctor reads issues assigned to their public id (via claim).
+      allow read: if isPatientResource() || isDoctorForResource();
+
+      // Patient: auto-approve sweep + notification flags. Doctor: approve / reject.
+      // Immutable linkage: patient + doctor ids and dedupe key must not change.
+      allow update: if signedIn()
+        && request.resource.data.patientAuthUid == resource.data.patientAuthUid
+        && request.resource.data.doctorPublicId == resource.data.doctorPublicId
+        && request.resource.data.dedupeKey == resource.data.dedupeKey
+        && (isPatientResource() || isDoctorForResource());
+
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}
