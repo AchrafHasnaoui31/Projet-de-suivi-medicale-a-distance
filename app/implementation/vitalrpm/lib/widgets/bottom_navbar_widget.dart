@@ -12,6 +12,7 @@ import 'package:smarthealth/models/user_model.dart';
 import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/doctor/add_patients_screen.dart';
 import 'package:smarthealth/screens/doctor/doctor_home.dart';
+import 'package:smarthealth/screens/doctor/patient_discovery_screen.dart';
 import 'package:smarthealth/screens/patient/patient_goals_screen.dart';
 import 'package:smarthealth/screens/patient/patient_health_charts_screen.dart';
 import 'package:smarthealth/screens/patient/measurement/add_measurement_screen.dart';
@@ -66,6 +67,7 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
       iconList = <IconData>[
         Icons.home_outlined,
         Icons.people_alt_outlined,
+        Icons.search_rounded,
         Icons.message_outlined,
         Icons.settings_outlined,
       ];
@@ -80,7 +82,7 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
     }
   }
 
-  /// Doctor tabs: 0 Home, 1 Patients, 2 Messages, 3 Settings (4 icons).
+  /// Doctor tabs: 0 Home, 1 Patients, 2 Search, 3 Messages, 4 Settings.
   void _navigateDoctor(int index) {
     if (widget.currentPage == index) {
       return;
@@ -106,11 +108,19 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
         Navigator.pushReplacement(
           context,
           CupertinoPageRoute(
-            builder: (_) => const ConversationsScreen(),
+            builder: (_) => const PatientDiscoveryScreen(),
           ),
         );
         break;
       case 3:
+        Navigator.pushReplacement(
+          context,
+          CupertinoPageRoute(
+            builder: (_) => const ConversationsScreen(),
+          ),
+        );
+        break;
+      case 4:
         Navigator.pushReplacement(
           context,
           CupertinoPageRoute(
@@ -171,7 +181,7 @@ class CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
   }
 
   int get _messagesTabIndex {
-    if (loginUser.userType.trim().toLowerCase() == 'doctor') return 2;
+    if (loginUser.userType.trim().toLowerCase() == 'doctor') return 3;
     return 3;
   }
 

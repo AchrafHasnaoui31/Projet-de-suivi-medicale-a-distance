@@ -14,7 +14,16 @@ import 'package:smarthealth/widgets/bottom_navbar_widget.dart';
 
 /// Trends from Firestore measurements (wearable + manual) with simple line charts.
 class PatientHealthChartsScreen extends StatefulWidget {
-  const PatientHealthChartsScreen({super.key});
+  const PatientHealthChartsScreen({
+    super.key,
+    this.patientId,
+    this.patientName,
+    this.showBottomNav = true,
+  });
+
+  final String? patientId;
+  final String? patientName;
+  final bool showBottomNav;
 
   @override
   State<PatientHealthChartsScreen> createState() => _PatientHealthChartsScreenState();
@@ -105,7 +114,11 @@ class _PatientHealthChartsScreenState extends State<PatientHealthChartsScreen> {
   @override
   Widget build(BuildContext context) {
     final up = context.watch<UserProvider>();
-    final effectiveId = measurementPatientId(up.loginUser);
+    final effectiveId = (widget.patientId ?? '').trim().isNotEmpty
+        ? widget.patientId!.trim()
+        : measurementPatientId(up.loginUser);
+    final title =
+        (widget.patientName ?? '').trim().isEmpty ? 'Health trends' : 'Health trends - ${widget.patientName!.trim()}';
 
     return PopScope(
       canPop: false,
@@ -115,11 +128,13 @@ class _PatientHealthChartsScreenState extends State<PatientHealthChartsScreen> {
       },
       child: Scaffold(
         backgroundColor: AppColors.scaffoldBackground,
-        bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 1),
+        bottomNavigationBar: widget.showBottomNav
+            ? const CustomBottomNavigationBar(currentPage: 1)
+            : null,
         appBar: AppBar(
           backgroundColor: AppColors.primary,
           title: Text(
-            'Health trends',
+            title,
             style: AppStyles.heading3.copyWith(color: AppColors.textWhite),
           ),
           leading: IconButton(

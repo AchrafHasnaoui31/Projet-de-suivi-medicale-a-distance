@@ -10,7 +10,6 @@ import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/appointments/appointments_screen.dart';
 import 'package:smarthealth/screens/doctor/doctor_health_issue_approvals_screen.dart';
 import 'package:smarthealth/screens/doctor/doctor_link_code_screen.dart';
-import 'package:smarthealth/screens/doctor/view_patient_details.dart';
 import 'package:smarthealth/services/health_issue_workflow_service.dart';
 import 'package:smarthealth/widgets/bottom_navbar_widget.dart';
 import 'package:smarthealth/widgets/profile_avatar.dart';
@@ -25,35 +24,11 @@ class DoctorHomeDashboard extends StatefulWidget {
 class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
   late UserProvider userProvider;
   late AppLocalizations local;
-  final TextEditingController _patientSearchController =
-      TextEditingController();
-  String _patientSearchQuery = '';
 
   @override
   void initState() {
     userProvider = context.read<UserProvider>();
     super.initState();
-  }
-
-  @override
-  void dispose() {
-    _patientSearchController.dispose();
-    super.dispose();
-  }
-
-  List<QueryDocumentSnapshot<Map<String, dynamic>>> _filterPatients(
-    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
-  ) {
-    final q = _patientSearchQuery.trim().toLowerCase();
-    if (q.isEmpty) return docs;
-    return docs.where((patient) {
-      final data = patient.data();
-      final name =
-          '${data['firstName'] ?? ''} ${data['lastName'] ?? ''}'.toLowerCase();
-      final email =
-          (data['emailAddress'] ?? data['email'] ?? '').toString().toLowerCase();
-      return name.contains(q) || email.contains(q);
-    }).toList();
   }
 
   @override
@@ -247,7 +222,7 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => const AppointmentsScreen(),
+                              builder: (_) => AppointmentsScreen(),
                             ),
                           );
                         },
@@ -359,54 +334,6 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: TextField(
-                  controller: _patientSearchController,
-                  onChanged: (v) => setState(() => _patientSearchQuery = v),
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: local.t('doctor_search_patients_hint') ?? '',
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      color: AppColors.textSecondary,
-                    ),
-                    suffixIcon: _patientSearchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: Icon(
-                              Icons.clear_rounded,
-                              color: AppColors.textTertiary,
-                            ),
-                            onPressed: () {
-                              _patientSearchController.clear();
-                              setState(() => _patientSearchQuery = '');
-                            },
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: AppColors.surface,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: AppColors.border),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: AppColors.border),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(
-                        color: AppColors.primary,
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
               Expanded(
                 child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                   stream: FirebaseFirestore.instance
@@ -435,164 +362,64 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
                       );
                     }
 
-                    final docs = snapshot.data?.docs ?? [];
-                    if (docs.isEmpty) {
-                      return _EmptyPatients(local: local);
-                    }
-
-                    final filtered = _filterPatients(docs);
-                    if (filtered.isEmpty) {
-                      return Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.search_off_rounded,
-                                size: 56,
-                                color: AppColors.textTertiary,
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                local.t('doctor_no_search_results') ?? '',
-                                style: AppStyles.bodyLarge.copyWith(
-                                  color: AppColors.textSecondary,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
-
-                    final countLabel =
-                        '${filtered.length} · ${local.t('doctor_patients_count') ?? local.t('patient_list')}';
-
-                    return RefreshIndicator(
-                      color: AppColors.primary,
-                      onRefresh: () async {
-                        await Future<void>.delayed(
-                          const Duration(milliseconds: 350),
-                        );
-                      },
-                      child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            countLabel,
-                            style: AppStyles.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        ...filtered.map((patient) {
-                          final data = patient.data();
-                          final name =
-                              '${data['firstName'] ?? ''} ${data['lastName'] ?? ''}'
-                                  .trim();
-                          final email =
-                              (data['emailAddress'] ?? data['email'] ?? '')
-                                  .toString();
-
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    CupertinoPageRoute(
-                                      builder: (context) => ViewPatientDetails(
-                                        patient: patient,
-                                      ),
+                    final followedCount = snapshot.data?.docs.length ?? 0;
+                    return LayoutBuilder(
+                      builder: (context, constraints) {
+                        final circleSize = constraints.maxHeight < 300 ? 150.0 : 180.0;
+                        final numberFont = constraints.maxHeight < 300 ? 34.0 : 42.0;
+                        return SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                                child: Container(
+                                  width: circleSize,
+                                  height: circleSize,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: AppColors.surface,
+                                    border: Border.all(
+                                      color: AppColors.primary.withValues(alpha: 0.35),
+                                      width: 2,
                                     ),
-                                  );
-                                },
-                                borderRadius: BorderRadius.circular(16),
-                                child: Ink(
-                                  decoration: AppStyles.cardDecoration(
-                                    borderRadius: AppStyles.radiusLarge,
                                     boxShadow: AppStyles.cardShadow,
                                   ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(18),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 48,
-                                          height: 48,
-                                          decoration: BoxDecoration(
-                                            gradient: LinearGradient(
-                                              colors: [
-                                                AppColors.primary
-                                                    .withValues(alpha: 0.15),
-                                                AppColors.accent
-                                                    .withValues(alpha: 0.12),
-                                              ],
-                                            ),
-                                            borderRadius:
-                                                BorderRadius.circular(14),
-                                          ),
-                                          child: Icon(
-                                            Icons.person_outline_rounded,
-                                            color: AppColors.primary,
-                                            size: 26,
-                                          ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '$followedCount',
+                                        style: AppStyles.heading1.copyWith(
+                                          color: AppColors.textPrimary,
+                                          fontSize: numberFont,
+                                          height: 1.0,
                                         ),
-                                        const SizedBox(width: 14),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                name.isEmpty
-                                                    ? local.t('patient') ??
-                                                        'Patient'
-                                                    : name,
-                                                style:
-                                                    AppStyles.heading4.copyWith(
-                                                  color: AppColors.textPrimary,
-                                                ),
-                                              ),
-                                              if (email.isNotEmpty) ...[
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  email,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: AppStyles.bodyMedium
-                                                      .copyWith(
-                                                    color: AppColors
-                                                        .textSecondary,
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                                        child: Text(
+                                          local.t('doctor_patients_count') ??
+                                              'Patients suivis',
+                                          textAlign: TextAlign.center,
+                                          style: AppStyles.bodySmall.copyWith(
+                                            color: AppColors.textSecondary,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.2,
                                           ),
                                         ),
-                                        Icon(
-                                          Icons.chevron_right_rounded,
-                                          color: AppColors.textTertiary,
-                                          size: 28,
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
-                          );
-                        }),
-                      ],
-                      ),
+                          ),
+                        );
+                      },
                     );
                   },
                 ),
@@ -609,48 +436,3 @@ class _DoctorHomeDashboardState extends State<DoctorHomeDashboard> {
   }
 }
 
-class _EmptyPatients extends StatelessWidget {
-  const _EmptyPatients({required this.local});
-
-  final AppLocalizations local;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.calmBlue,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.people_outline_rounded,
-                size: 48,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              local.t('no_patients_available')!,
-              style: AppStyles.heading4.copyWith(color: AppColors.textPrimary),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              local.t('doctor_empty_patients_hint') ?? '',
-              style: AppStyles.bodyMedium.copyWith(
-                color: AppColors.textSecondary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

@@ -12,6 +12,7 @@ import 'package:smarthealth/services/emergency_contact_email_service.dart';
 import 'package:smarthealth/providers/user_provider.dart';
 import 'package:smarthealth/screens/patient/assessments/view_assessment_screen.dart';
 import 'package:smarthealth/screens/doctor/patient_medical_folder_screen.dart';
+import 'package:smarthealth/screens/patient/patient_health_charts_screen.dart';
 import 'package:smarthealth/screens/patient/measurement/measurement_history_screen.dart';
 import 'package:smarthealth/widgets/bottom_navbar_widget.dart';
 import 'package:smarthealth/widgets/loading_overlay.dart';
@@ -865,6 +866,54 @@ class _ViewPatientDetailsState extends State<ViewPatientDetails> {
                                   patientQueryId: _patientIdForQueries,
                                   patientFirestoreDocId: widget.patient.id,
                                   allowUpload: isDoctor,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                      child: Material(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        child: ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: AppColors.border),
+                          ),
+                          leading: Icon(
+                            Icons.insights_rounded,
+                            color: AppColors.primary,
+                          ),
+                          title: Text(
+                            'Stat Graph',
+                            style: GoogleFonts.inter(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textBlack,
+                            ),
+                          ),
+                          subtitle: Text(
+                            local.t('doctor_patient_graphs_subtitle') ??
+                                'View trends and detailed graph history',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              color: AppColors.grey,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              CupertinoPageRoute(
+                                builder: (_) => PatientHealthChartsScreen(
+                                  patientId: _patientIdForQueries,
+                                  patientName: _patientDisplayName == '—'
+                                      ? null
+                                      : _patientDisplayName,
+                                  showBottomNav: false,
                                 ),
                               ),
                             );

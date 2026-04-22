@@ -72,14 +72,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDoctor = context
-        .watch<UserProvider>()
-        .loginUser
-        .userType
-        .trim()
-        .toLowerCase() ==
-        'doctor';
-    final messagesTabIndex = isDoctor ? 2 : 3;
+    const messagesTabIndex = 3;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {

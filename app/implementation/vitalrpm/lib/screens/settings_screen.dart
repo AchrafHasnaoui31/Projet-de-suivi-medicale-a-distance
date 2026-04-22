@@ -62,10 +62,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
       child: Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      bottomNavigationBar: CustomBottomNavigationBar(
-        currentPage:
-            loginUser.userType.trim().toLowerCase() == 'doctor' ? 3 : 4,
-      ),
+      bottomNavigationBar: const CustomBottomNavigationBar(currentPage: 4),
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -232,7 +229,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 bottomNavIndex:
                                     loginUser.userType.trim().toLowerCase() ==
                                             'doctor'
-                                        ? 3
+                                        ? 4
                                         : 4,
                               ),
                             ),
