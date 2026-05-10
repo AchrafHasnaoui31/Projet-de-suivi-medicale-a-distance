@@ -8,7 +8,7 @@ class Environment {
   // static const host = 'http://192.168.1.82:5000/'; // Ethernet
   // static const host = 'http://192.168.1.86:5000/'; // Wifi
   /// VPS API (nginx on VM public IP). Cleartext HTTP — use HTTPS + hostname when ready.
-  static const host = 'http://20.199.21.254/';
+  static const host = 'http://13.60.43.229/';
   // static const host = 'https://serverhealth.francecentral.cloudapp.azure.com/';
   // static const host = 'https://smarthealth-api.herokuapp.com/';
 
